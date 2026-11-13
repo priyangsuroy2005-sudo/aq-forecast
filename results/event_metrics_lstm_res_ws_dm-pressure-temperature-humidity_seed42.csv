@@ -1,0 +1,25 @@
+variant,members,future_weather,group,threshold_ug,rule,windows_below_thr,events,warnings,tp,fp,fn,recall,precision,f1
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,35.5,model rule 1: q50 max >= thr (balanced),12189,2953,244,203,41,2750,0.06874365052488994,0.8319672131147541,0.12699405692837035
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,35.5,model rule 2: q90 max >= thr (cautious),12189,2953,2952,1863,1089,1090,0.63088384693532,0.6310975609756098,0.6309906858594412
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,35.5,baseline: persistence,12189,2953,0,0,0,2953,0.0,,0.0
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,35.5,baseline: same_hour_yesterday,12189,2953,2902,1936,966,1017,0.6556044700304775,0.6671261199172984,0.6613151152860802
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,55.5,model rule 1: q50 max >= thr (balanced),13228,1681,144,129,15,1552,0.07674003569303986,0.8958333333333334,0.14136986301369864
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,55.5,model rule 2: q90 max >= thr (cautious),13228,1681,1540,914,626,767,0.5437239738251041,0.5935064935064935,0.5675256131636138
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,55.5,baseline: persistence,13228,1681,0,0,0,1681,0.0,,0.0
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,55.5,baseline: same_hour_yesterday,13228,1681,1597,871,726,810,0.5181439619274242,0.5453976205385097,0.5314215985356925
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,35.5,model rule 1: q50 max >= thr (balanced),9109,1072,124,71,53,1001,0.06623134328358209,0.5725806451612904,0.11872909698996656
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,35.5,model rule 2: q90 max >= thr (cautious),9109,1072,2100,819,1281,253,0.7639925373134329,0.39,0.5163934426229508
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,35.5,baseline: persistence,9109,1072,0,0,0,1072,0.0,,0.0
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,35.5,baseline: same_hour_yesterday,9109,1072,1058,399,659,673,0.37220149253731344,0.3771266540642722,0.37464788732394366
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,55.5,model rule 1: q50 max >= thr (balanced),11196,690,66,17,49,673,0.02463768115942029,0.25757575757575757,0.04497354497354497
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,55.5,model rule 2: q90 max >= thr (cautious),11196,690,1442,483,959,207,0.7,0.33495145631067963,0.4530956848030019
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,55.5,baseline: persistence,11196,690,0,0,0,690,0.0,,0.0
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,55.5,baseline: same_hour_yesterday,11196,690,677,223,454,467,0.32318840579710145,0.3293943870014771,0.3262618873445501
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,35.5,model rule 1: q50 max >= thr (balanced),10817,800,68,54,14,746,0.0675,0.7941176470588235,0.12442396313364056
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,35.5,model rule 2: q90 max >= thr (cautious),10817,800,584,281,303,519,0.35125,0.4811643835616438,0.4060693641618497
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,35.5,baseline: persistence,10817,800,0,0,0,800,0.0,,0.0
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,35.5,baseline: same_hour_yesterday,10817,800,749,309,440,491,0.38625,0.41255006675567424,0.3989670755326017
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,55.5,model rule 1: q50 max >= thr (balanced),10949,397,36,26,10,371,0.0654911838790932,0.7222222222222222,0.12009237875288684
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,55.5,model rule 2: q90 max >= thr (cautious),10949,397,282,159,123,238,0.4005037783375315,0.5638297872340425,0.4683357879234168
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,55.5,baseline: persistence,10949,397,0,0,0,397,0.0,,0.0
+lstm_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,55.5,baseline: same_hour_yesterday,10949,397,385,160,225,237,0.40302267002518893,0.4155844155844156,0.4092071611253197

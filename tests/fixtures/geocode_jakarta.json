@@ -1,0 +1,16 @@
+{
+ "results": [
+  {
+   "id": 6214106,
+   "name": "Jakarta",
+   "latitude": -6.21462,
+   "longitude": 106.84513,
+   "elevation": 100.0,
+   "country": "Indonesia",
+   "admin1": "Jakarta",
+   "population": 8540121,
+   "timezone": "UTC"
+  }
+ ],
+ "generationtime_ms": 0.5
+}

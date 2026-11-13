@@ -1,0 +1,25 @@
+variant,members,future_weather,group,threshold_ug,rule,windows_below_thr,events,warnings,tp,fp,fn,recall,precision,f1
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,35.5,model rule 1: q50 max >= thr (balanced),12189,2953,456,400,56,2553,0.13545546901456146,0.8771929824561403,0.23467292461132297
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,35.5,model rule 2: q90 max >= thr (cautious),12189,2953,2972,1899,1073,1054,0.6430748391466306,0.6389636608344549,0.6410126582278481
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,35.5,baseline: persistence,12189,2953,0,0,0,2953,0.0,,0.0
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,35.5,baseline: same_hour_yesterday,12189,2953,2902,1936,966,1017,0.6556044700304775,0.6671261199172984,0.6613151152860802
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,55.5,model rule 1: q50 max >= thr (balanced),13228,1681,226,200,26,1481,0.1189767995240928,0.8849557522123894,0.2097535395909806
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,55.5,model rule 2: q90 max >= thr (cautious),13228,1681,1473,892,581,789,0.5306365258774539,0.6055668703326544,0.5656309448319594
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,55.5,baseline: persistence,13228,1681,0,0,0,1681,0.0,,0.0
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,same_test,55.5,baseline: same_hour_yesterday,13228,1681,1597,871,726,810,0.5181439619274242,0.5453976205385097,0.5314215985356925
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,35.5,model rule 1: q50 max >= thr (balanced),9109,1072,492,261,231,811,0.24347014925373134,0.5304878048780488,0.3337595907928389
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,35.5,model rule 2: q90 max >= thr (cautious),9109,1072,4100,941,3159,131,0.8777985074626866,0.22951219512195123,0.36388244392884767
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,35.5,baseline: persistence,9109,1072,0,0,0,1072,0.0,,0.0
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,35.5,baseline: same_hour_yesterday,9109,1072,1058,399,659,673,0.37220149253731344,0.3771266540642722,0.37464788732394366
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,55.5,model rule 1: q50 max >= thr (balanced),11196,690,439,176,263,514,0.25507246376811593,0.4009111617312073,0.31178033658104515
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,55.5,model rule 2: q90 max >= thr (cautious),11196,690,2271,607,1664,83,0.8797101449275362,0.2672831351827389,0.4099966227625802
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,55.5,baseline: persistence,11196,690,0,0,0,690,0.0,,0.0
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,55.5,baseline: same_hour_yesterday,11196,690,677,223,454,467,0.32318840579710145,0.3293943870014771,0.3262618873445501
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,35.5,model rule 1: q50 max >= thr (balanced),10817,800,76,58,18,742,0.0725,0.7631578947368421,0.1324200913242009
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,35.5,model rule 2: q90 max >= thr (cautious),10817,800,395,236,159,564,0.295,0.5974683544303797,0.39497907949790795
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,35.5,baseline: persistence,10817,800,0,0,0,800,0.0,,0.0
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,35.5,baseline: same_hour_yesterday,10817,800,749,309,440,491,0.38625,0.41255006675567424,0.3989670755326017
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,55.5,model rule 1: q50 max >= thr (balanced),10949,397,35,27,8,370,0.06801007556675064,0.7714285714285715,0.125
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,55.5,model rule 2: q90 max >= thr (cautious),10949,397,198,125,73,272,0.3148614609571788,0.6313131313131313,0.42016806722689076
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,55.5,baseline: persistence,10949,397,0,0,0,397,0.0,,0.0
+cnn_res_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,55.5,baseline: same_hour_yesterday,10949,397,385,160,225,237,0.40302267002518893,0.4155844155844156,0.4092071611253197

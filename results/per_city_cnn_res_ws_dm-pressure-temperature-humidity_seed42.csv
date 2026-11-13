@@ -1,0 +1,5 @@
+variant,members,future_weather,group,city,n_windows,mae_model,bias_model,mae_persistence,skill_vs_persistence
+cnn_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,bangkok,5187,4.0147576332092285,-0.32348954677581787,4.015146732330322,9.690782106686058e-05
+cnn_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,valcity,santiago,6900,4.613039016723633,-0.7660287022590637,3.9084620475769043,-0.1802696202675267
+cnn_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,canberra,6894,2.3513381481170654,0.354979008436203,1.9946972131729126,-0.17879452209032443
+cnn_res_ws_dm-pressure-temperature-humidity,single seed (42),no future weather,heldout,fairbanks,4192,7.5005083084106445,-1.341935396194458,7.722864151000977,0.028791888377515007

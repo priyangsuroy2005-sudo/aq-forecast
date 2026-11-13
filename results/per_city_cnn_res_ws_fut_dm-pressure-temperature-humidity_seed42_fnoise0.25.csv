@@ -1,0 +1,5 @@
+variant,members,future_weather,group,city,n_windows,mae_model,bias_model,mae_persistence,skill_vs_persistence
+cnn_res_ws_fut_dm-pressure-temperature-humidity,single seed (42),REALISTIC future weather (ERA5 + forecast noise 0.25),valcity,bangkok,5187,4.118190765380859,-0.7841852903366089,4.015146732330322,-0.025663827481276602
+cnn_res_ws_fut_dm-pressure-temperature-humidity,single seed (42),REALISTIC future weather (ERA5 + forecast noise 0.25),valcity,santiago,6900,4.68459939956665,-0.9486121535301208,3.9084620475769043,-0.19857871012740702
+cnn_res_ws_fut_dm-pressure-temperature-humidity,single seed (42),REALISTIC future weather (ERA5 + forecast noise 0.25),heldout,canberra,6894,2.1697115898132324,0.25620824098587036,1.9946972131729126,-0.08773982110394041
+cnn_res_ws_fut_dm-pressure-temperature-humidity,single seed (42),REALISTIC future weather (ERA5 + forecast noise 0.25),heldout,fairbanks,4192,7.175595283508301,-0.30105119943618774,7.722864151000977,0.07086345904734614

@@ -1,0 +1,12 @@
+{
+  "_comment": "Single source of truth for the phase-1 ladder. Read by scripts/run_phase1.ps1 and src/select_final.py. Ladder order per architecture: a < b < c (each adds one feature).",
+  "seed": 42,
+  "runs": [
+    {"name": "cnn_a",  "arch": "cnn",  "step": "a", "args": ["--model", "cnn",  "--residual", "--demean", "pressure,temperature,humidity"]},
+    {"name": "cnn_b",  "arch": "cnn",  "step": "b", "args": ["--model", "cnn",  "--residual", "--demean", "pressure,temperature,humidity", "--window-scale"]},
+    {"name": "cnn_c",  "arch": "cnn",  "step": "c", "args": ["--model", "cnn",  "--residual", "--demean", "pressure,temperature,humidity", "--window-scale", "--future", "weather", "--future-noise", "0.25"]},
+    {"name": "lstm_a", "arch": "lstm", "step": "a", "args": ["--model", "lstm", "--residual", "--demean", "pressure,temperature,humidity"]},
+    {"name": "lstm_b", "arch": "lstm", "step": "b", "args": ["--model", "lstm", "--residual", "--demean", "pressure,temperature,humidity", "--window-scale"]},
+    {"name": "lstm_c", "arch": "lstm", "step": "c", "args": ["--model", "lstm", "--residual", "--demean", "pressure,temperature,humidity", "--window-scale", "--future", "weather", "--future-noise", "0.25"]}
+  ]
+}

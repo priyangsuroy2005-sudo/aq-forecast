@@ -1,0 +1,13 @@
+variant,members,future_weather,group,forecaster,mae_h1_12,mae_h13_24,mae_all
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,same_test,model (q50),10.349922180175781,12.579157829284668,11.464540481567383
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,same_test,persistence,12.51189136505127,14.80257797241211,13.657236099243164
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,same_test,same_hour_yesterday,12.528876304626465,12.566670417785645,12.547773361206055
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,same_test,ridge,9.882235527038574,11.859760284423828,10.87099838256836
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,model (q50),2.9505295753479004,5.397350788116455,4.173940181732178
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,persistence,2.606656074523926,5.301832675933838,3.954244375228882
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,same_hour_yesterday,6.193430423736572,6.189704418182373,6.191567420959473
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,ridge,4.744241714477539,6.5699005126953125,5.657071113586426
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,model (q50),3.5318987369537354,4.846111297607422,4.189004898071289
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,persistence,3.422825574874878,4.8986053466796875,4.160715103149414
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,same_hour_yesterday,5.06255578994751,5.146822929382324,5.104689121246338
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,ridge,5.06641149520874,6.1127753257751465,5.589593410491943

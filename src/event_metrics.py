@@ -1,0 +1,124 @@
+"""Onset-warning metrics and detail tables (post-hoc, no training).
+
+Why: average MAE hides what matters for health warnings - did we warn BEFORE air turned unhealthy?
+An ONSET event is a window where PM2.5 is still below a threshold now (last observed < thr) but the true
+maximum of the next 24 h reaches it. Thresholds come from config.yaml alerts.onset_thresholds
+(35.5 = US EPA "Unhealthy for Sensitive Groups", 55.5 = "Unhealthy").
+
+Warning rules (applied to the forecast maximum over the 24 h):
+  rule 1 "balanced": q50 max >= thr      rule 2 "cautious": q90 max >= thr (more recall, more false alarms)
+  rule 2c: as rule 2 on the CALIBRATED q90 (added when results/calibration_<variant>.json exists; this is
+           what the dashboard uses)
+Baselines: persistence (forecast = last value, so its max is < thr by definition -> recall 0, shown anyway)
+and same-hour-yesterday. Scores use only windows that start below thr (see posthoc.onset_scores).
+
+Also: MAE for lead hours 1-12 vs 13-24, and per-city MAE / bias / persistence MAE / skill for the
+validation and held-out cities.
+
+Uses the ensemble of all seeds found for the variant (cached by src.ensemble), or the single checkpoint
+if only one seed exists.
+Usage:  py -m src.event_metrics --model cnn --variant res_ws_fut [--seeds ...] [--future-eval-noise 0.25]
+"""
+import argparse
+
+import pandas as pd
+
+from src.calibrate import apply_calibration, load_calibration
+from src.posthoc import (GROUPS, RESULTS, baseline_predictions, get_predictions, load_group, mae, onset_scores,
+                         skill, variant_name)
+from src.utils import load_config
+
+
+def onset_rows(P, thresholds, groups=GROUPS, with_baselines=True, calibration=None):
+    """calibration: optional saved CQR offsets; adds rule 2 on the CALIBRATED q90 (what the dashboard shows)."""
+    rows = []
+    for grp in groups:
+        g = load_group(grp)
+        y, lp, q = g["y_ug"], g["last_pm"], P["groups"][grp]["q"]
+        rules = {"model rule 1: q50 max >= thr (balanced)": q[..., 1].max(axis=1),
+                 "model rule 2: q90 max >= thr (cautious)": q[..., 2].max(axis=1)}
+        if calibration is not None:
+            rules["model rule 2c: calibrated q90 max >= thr"] = apply_calibration(q, calibration)[..., 2].max(axis=1)
+        if with_baselines:
+            b = baseline_predictions(grp)
+            rules["baseline: persistence"] = b["persistence"].max(axis=1)
+            rules["baseline: same_hour_yesterday"] = b["same_hour_yesterday"].max(axis=1)
+        for thr in thresholds:
+            for rule, wmax in rules.items():
+                rows.append({"group": grp, "threshold_ug": thr, "rule": rule, **onset_scores(y, lp, wmax, thr)})
+    return pd.DataFrame(rows)
+
+
+def lead_block_rows(P, groups=GROUPS):
+    """MAE for lead hours 1-12 and 13-24, per group."""
+    rows = []
+    for grp in groups:
+        y = load_group(grp)["y_ug"]
+        preds = {"model (q50)": P["groups"][grp]["q"][..., 1], **baseline_predictions(grp)}
+        for name, p in preds.items():
+            rows.append({"group": grp, "forecaster": name, "mae_h1_12": mae(y[:, :12], p[:, :12]),
+                         "mae_h13_24": mae(y[:, 12:], p[:, 12:]), "mae_all": mae(y, p)})
+    return pd.DataFrame(rows)
+
+
+def per_city_rows(P, groups=("valcity", "heldout")):
+    """Per-city MAE, bias, persistence MAE and skill, per group."""
+    rows = []
+    for grp in groups:
+        g = load_group(grp)
+        med, pers = P["groups"][grp]["q"][..., 1], baseline_predictions(grp)["persistence"]
+        for c in sorted(set(g["city"].tolist())):
+            m = g["city"] == c
+            mm, mp = mae(g["y_ug"][m], med[m]), mae(g["y_ug"][m], pers[m])
+            rows.append({"group": grp, "city": c, "n_windows": int(m.sum()), "mae_model": mm,
+                         "bias_model": float((med[m] - g["y_ug"][m]).mean()),
+                         "mae_persistence": mp, "skill_vs_persistence": skill(mm, mp)})
+    return pd.DataFrame(rows)
+
+
+def main(argv=None):
+    """Write the onset, lead-block and per-city tables for one variant."""
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True, choices=["cnn", "lstm"])
+    ap.add_argument("--variant", default="")
+    ap.add_argument("--seeds", type=int, nargs="*", default=None, help="default: all seeds found")
+    ap.add_argument("--future-eval-noise", type=float, default=0.0)
+    args = ap.parse_args(argv)
+    cfg = load_config()
+    thresholds = cfg["alerts"]["onset_thresholds"]
+
+    name = variant_name(args.model, args.variant)
+    P = get_predictions(name, args.seeds, noise=args.future_eval_noise)
+    head = f"variant {name} | {P['members']} | {P['weather']}"
+    cal = load_calibration(name, P["noise"])
+    if cal is not None and sorted(cal.get("seeds", [])) != sorted(P["seeds"]):
+        head += (f"\n(calibration file was fitted on seeds {cal.get('seeds')}, not {P['seeds']}: "
+                 "calibrated rule 2c omitted)")
+        cal = None
+    elif cal is None:
+        head += "\n(no results/calibration file for this variant: run src.calibrate to add the calibrated rule)"
+    ev, lead, city = onset_rows(P, thresholds, calibration=cal), lead_block_rows(P), per_city_rows(P)
+    for df in (ev, lead, city):
+        df.insert(0, "variant", name)
+        df.insert(1, "members", P["members"])
+        df.insert(2, "future_weather", P["weather"])
+    RESULTS.mkdir(exist_ok=True)
+    ev.to_csv(RESULTS / f"event_metrics_{P['key']}.csv", index=False)
+    lead.to_csv(RESULTS / f"lead_mae_{P['key']}.csv", index=False)
+    city.to_csv(RESULTS / f"per_city_{P['key']}.csv", index=False)
+
+    pd.set_option("display.width", 200)
+    drop = ["variant", "members", "future_weather"]
+    print(head)
+    print("\n== Onset warnings (scored on windows that start below the threshold) ==")
+    print(ev.drop(columns=drop + ["tp", "fp", "fn"]).round(3).to_string(index=False))
+    print("   precision/F1 'NaN' = the rule never warned (persistence by construction).")
+    print("\n== MAE by lead-time block (ug/m3) ==")
+    print(lead.drop(columns=drop).round(2).to_string(index=False))
+    print("\n== Per-city (validation + held-out cities), ug/m3; bias = mean(pred - truth) ==")
+    print(city.drop(columns=drop).round(2).to_string(index=False))
+    print(f"\n-> results/event_metrics_{P['key']}.csv, lead_mae_{P['key']}.csv, per_city_{P['key']}.csv")
+
+
+if __name__ == "__main__":
+    main()

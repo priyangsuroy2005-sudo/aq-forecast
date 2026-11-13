@@ -1,0 +1,8 @@
+Draw made 2026-11-12 23:32, seed 2026, min rows 17000
+Eligible pool (name, PM2.5 rows): addis_ababa (23072), canberra (24094), chiang_mai (18694), denver (23344), dhaka (23307), fairbanks (20788), lima (21444), medellin (17353), nairobi (20365), phoenix (24333), seattle (24367), warsaw (21537)
+Not eligible (remove from config.yaml or fix their data): none
+DRAWN TEST CITIES: ['canberra', 'fairbanks']
+
+Now set these two lines in config.yaml:
+  held_out: ['canberra', 'fairbanks']
+  val_cities: [bangkok, santiago]

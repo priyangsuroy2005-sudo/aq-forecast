@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Environments and secrets
+.venv/
+venv/
+.env
+.streamlit/secrets.toml
+
+# Logs and local archives
+logs/
+*.log
+archive_*/
+
+# Data: only the small demo files in data/sample/ are committed
+data/raw/*/*
+!data/raw/*/.gitkeep
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# Checkpoints: only the final models (cnn_b, lstm_b: seeds 42/43/44; cnn_c, lstm_c: seed 42)
+checkpoints/*
+!checkpoints/.gitkeep
+!checkpoints/cnn_res_ws_dm-pressure-temperature-humidity_s42.pt
+!checkpoints/cnn_res_ws_dm-pressure-temperature-humidity_s43.pt
+!checkpoints/cnn_res_ws_dm-pressure-temperature-humidity_s44.pt
+!checkpoints/lstm_res_ws_dm-pressure-temperature-humidity_s42.pt
+!checkpoints/lstm_res_ws_dm-pressure-temperature-humidity_s43.pt
+!checkpoints/lstm_res_ws_dm-pressure-temperature-humidity_s44.pt
+!checkpoints/cnn_res_ws_fut_dm-pressure-temperature-humidity_s42.pt
+!checkpoints/lstm_res_ws_fut_dm-pressure-temperature-humidity_s42.pt
+
+# Results: tables, figures, settings and the headline decision; not caches or personal live checks
+results/*
+!results/*.csv
+!results/*.md
+!results/*.json
+!results/*.png
+!results/headline_decision.txt
+results/predictions/
+results/live_checks/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~

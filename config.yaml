@@ -1,0 +1,72 @@
+# Central settings. Change things here, not inside the scripts.
+seed: 42
+
+dates:
+  start: "2022-01-01"
+  end: "2024-12-31"
+
+# `candidates` = how many PM2.5 sensors near the city are downloaded (default 3).
+# The downloader then keeps the (up to) 4 with the MOST hourly data and averages them.
+cities:
+  # --- original training cities
+  - {name: beijing,      lat: 39.90,  lon: 116.40}
+  - {name: los_angeles,  lat: 34.05,  lon: -118.24}
+  - {name: london,       lat: 51.51,  lon: -0.13,    candidates: 20}
+  - {name: lahore,       lat: 31.55,  lon: 74.34,    candidates: 20}
+  # --- original held-out cities
+  - {name: bangkok,      lat: 13.76,  lon: 100.50}
+  - {name: santiago,     lat: -33.45, lon: -70.67}
+  # --- NEW cities (chosen for variety: hemisphere, elevation, climate, pollution regime)
+  - {name: dhaka,        lat: 23.81,  lon: 90.41,    candidates: 5}
+  - {name: denver,       lat: 39.74,  lon: -104.99,  candidates: 5}
+  - {name: medellin,     lat: 6.25,   lon: -75.56,   candidates: 5}
+  - {name: canberra,     lat: -35.28, lon: 149.13,   candidates: 5}
+  - {name: nairobi,      lat: -1.29,  lon: 36.82,    candidates: 5}
+  - {name: lima,         lat: -12.05, lon: -77.04,   candidates: 5}
+  - {name: warsaw,       lat: 52.23,  lon: 21.01,    candidates: 5}
+  - {name: fairbanks,    lat: 64.84,  lon: -147.72,  candidates: 5}
+  - {name: phoenix,      lat: 33.45,  lon: -112.07,  candidates: 5}
+  - {name: chiang_mai,   lat: 18.79,  lon: 98.99,    candidates: 5}
+  # --- extra cities (added to replace johannesburg and widen variety)
+  - {name: seattle,      lat: 47.61,  lon: -122.33, candidates: 5}
+  - {name: addis_ababa,  lat: 9.03,   lon: 38.74,   candidates: 5}
+  # - {name: almaty,       lat: 43.24,  lon: 76.89,   candidates: 5}
+
+# Whole cities never seen in training (the "unseen-city" test).
+# After the seeded draw (random.Random(2026).sample(...)) ADD the two chosen new cities here,
+# e.g. [bangkok, santiago, <draw 1>, <draw 2>]. Don't look at their results until the final evaluation.
+held_out: [canberra, fairbanks]
+val_cities: [bangkok, santiago]    # AFTER the draw: set val_cities: [bangkok, santiago] and held_out to the two drawn cities
+
+window:
+  input_hours: 72
+  output_hours: 24
+  stride: 3          # step between consecutive windows (was 2; 3 keeps training time sensible with more cities)
+
+split:               # applied by TIME inside each training city (never random)
+  train: 0.70
+  val: 0.15          # remaining 0.15 = same-city future test
+
+cleaning:
+  min_pm25: 0
+  max_pm25: 1000
+  max_gap_hours: 3        # only gaps this short are interpolated
+  flatline_hours: 24      # identical values for this long = sensor fault
+
+quantiles: [0.1, 0.5, 0.9]
+
+training:
+  batch_size: 128
+  lr: 0.001
+  epochs: 40
+  patience: 6
+  hidden: 64
+  layers: 2
+  dropout: 0.1
+
+alerts:
+  high_threshold: 55.5    # ug/m3, used for the high-pollution precision/recall/F1
+  # Onset-warning thresholds (ug/m3): US EPA lower bounds of "Unhealthy for Sensitive Groups" (35.5)
+  # and "Unhealthy" (55.5). Used by src/event_metrics.py, compare_variants.py and the dashboard.
+  onset_thresholds: [35.5, 55.5]
+  calibration_level: 0.8  # target coverage of the q10..q90 interval after conformal calibration

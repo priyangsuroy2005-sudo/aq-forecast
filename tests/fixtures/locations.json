@@ -1,0 +1,124 @@
+{
+ "meta": {
+  "found": 4
+ },
+ "results": [
+  {
+   "id": 11,
+   "name": "Far station",
+   "coordinates": {
+    "latitude": 43.8,
+    "longitude": -79.33
+   },
+   "datetimeFirst": {
+    "utc": "2020-01-01T00:00:00Z"
+   },
+   "datetimeLast": {
+    "utc": "2026-11-13T10:00:00Z",
+    "local": "2026-11-13T10:00:00Z"
+   },
+   "sensors": [
+    {
+     "id": 1002,
+     "name": "pm25 ug/m3",
+     "parameter": {
+      "id": 2,
+      "name": "pm25",
+      "units": "ug/m3"
+     }
+    },
+    {
+     "id": 5002,
+     "name": "o3 ug/m3",
+     "parameter": {
+      "id": 3,
+      "name": "o3",
+      "units": "ug/m3"
+     }
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "name": "Near station",
+   "coordinates": {
+    "latitude": 43.67,
+    "longitude": -79.4
+   },
+   "datetimeFirst": {
+    "utc": "2020-01-01T00:00:00Z"
+   },
+   "datetimeLast": {
+    "utc": "2026-11-13T11:00:00Z",
+    "local": "2026-11-13T11:00:00Z"
+   },
+   "sensors": [
+    {
+     "id": 1001,
+     "name": "pm25 ug/m3",
+     "parameter": {
+      "id": 2,
+      "name": "pm25",
+      "units": "ug/m3"
+     }
+    },
+    {
+     "id": 5001,
+     "name": "no2 ug/m3",
+     "parameter": {
+      "id": 7,
+      "name": "no2",
+      "units": "ug/m3"
+     }
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Stale station",
+   "coordinates": {
+    "latitude": 43.66,
+    "longitude": -79.45
+   },
+   "datetimeFirst": {
+    "utc": "2020-01-01T00:00:00Z"
+   },
+   "datetimeLast": {
+    "utc": "2026-11-11T12:20:00Z",
+    "local": "2026-11-11T12:20:00Z"
+   },
+   "sensors": [
+    {
+     "id": 1003,
+     "name": "pm25 ug/m3",
+     "parameter": {
+      "id": 2,
+      "name": "pm25",
+      "units": "ug/m3"
+     }
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Undated station",
+   "coordinates": {
+    "latitude": 43.75,
+    "longitude": -79.48
+   },
+   "datetimeFirst": null,
+   "datetimeLast": null,
+   "sensors": [
+    {
+     "id": 1004,
+     "name": "pm25 ug/m3",
+     "parameter": {
+      "id": 2,
+      "name": "pm25",
+      "units": "ug/m3"
+     }
+    }
+   ]
+  }
+ ]
+}
