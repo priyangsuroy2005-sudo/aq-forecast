@@ -18,6 +18,9 @@ validation and held-out cities.
 Uses the ensemble of all seeds found for the variant (cached by src.ensemble), or the single checkpoint
 if only one seed exists.
 Usage:  py -m src.event_metrics --model cnn --variant res_ws_fut [--seeds ...] [--future-eval-noise 0.25]
+        [--shrink off|on|both]   v1.1: also/only score the variant with shrinkage toward persistence
+                                 (src/shrink.py; files get the suffix _shrink, printed as "<variant>+shrink").
+                                 The calibrated rule 2c is left out for +shrink (its offsets were fitted without it).
 """
 import argparse
 
@@ -26,7 +29,8 @@ import pandas as pd
 from src.calibrate import apply_calibration, load_calibration
 from src.posthoc import (GROUPS, RESULTS, baseline_predictions, get_predictions, load_group, mae, onset_scores,
                          skill, variant_name)
-from src.utils import load_config
+from src.shrink import shrink_modes, with_shrink
+from src.utils import load_config, print_groups
 
 
 def onset_rows(P, thresholds, groups=GROUPS, with_baselines=True, calibration=None):
@@ -83,15 +87,28 @@ def main(argv=None):
     ap.add_argument("--variant", default="")
     ap.add_argument("--seeds", type=int, nargs="*", default=None, help="default: all seeds found")
     ap.add_argument("--future-eval-noise", type=float, default=0.0)
+    ap.add_argument("--shrink", default="off", choices=["off", "on", "both"],
+                    help="score without (off, v1), with (on) or with and without (both) shrinkage toward persistence")
     args = ap.parse_args(argv)
     cfg = load_config()
+    print_groups(cfg)
     thresholds = cfg["alerts"]["onset_thresholds"]
 
     name = variant_name(args.model, args.variant)
-    P = get_predictions(name, args.seeds, noise=args.future_eval_noise)
-    head = f"variant {name} | {P['members']} | {P['weather']}"
-    cal = load_calibration(name, P["noise"])
-    if cal is not None and sorted(cal.get("seeds", [])) != sorted(P["seeds"]):
+    P0 = get_predictions(name, args.seeds, noise=args.future_eval_noise)
+    for shrunk in shrink_modes(args.shrink):
+        if shrunk:
+            print("\n" + "=" * 100)
+        report(with_shrink(P0) if shrunk else P0, name, thresholds, shrunk)
+
+
+def report(P, name, thresholds, shrunk=False):
+    """Compute, save and print the onset / lead-block / per-city tables for one prediction set."""
+    head = f"variant {P['name']} | {P['members']} | {P['weather']}"
+    cal = None if shrunk else load_calibration(name, P["noise"])
+    if shrunk:
+        head += "\n(+shrink: calibrated rule 2c omitted, the calibration offsets were fitted without shrinkage)"
+    elif cal is not None and sorted(cal.get("seeds", [])) != sorted(P["seeds"]):
         head += (f"\n(calibration file was fitted on seeds {cal.get('seeds')}, not {P['seeds']}: "
                  "calibrated rule 2c omitted)")
         cal = None
@@ -99,7 +116,7 @@ def main(argv=None):
         head += "\n(no results/calibration file for this variant: run src.calibrate to add the calibrated rule)"
     ev, lead, city = onset_rows(P, thresholds, calibration=cal), lead_block_rows(P), per_city_rows(P)
     for df in (ev, lead, city):
-        df.insert(0, "variant", name)
+        df.insert(0, "variant", P["name"])   # == name for the plain variant (v1 files unchanged)
         df.insert(1, "members", P["members"])
         df.insert(2, "future_weather", P["weather"])
     RESULTS.mkdir(exist_ok=True)

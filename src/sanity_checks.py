@@ -153,11 +153,12 @@ def no_pm_in_future():
     return f"columns = {names}; X_future unchanged when PM2.5 of {city} is altered"
 
 
-@check("5. last_pm / pm_scale use only the 72 input hours (10 windows recomputed from cleaned data)")
+@check("5. last_pm / pm_std (or v1 pm_scale) use only the 72 input hours (10 windows recomputed from cleaned data)")
 def pm_stats_past_only():
-    """last_pm and pm_scale use only the 72 input hours."""
+    """last_pm and pm_std use only the 72 input hours. v1 window files hold pm_scale = max(std, 3) instead."""
     in_len = CFG["window"]["input_hours"]
     one_h = pd.Timedelta(hours=1)
+    kind = "pm_std" if "pm_std" in group("train") else "pm_scale (v1 file)"
     for g, i in sample_windows(10, seed=1):
         d = group(g)
         city, T = str(d["city"][i]), pd.Timestamp(d["end_time"][i])
@@ -165,8 +166,11 @@ def pm_stats_past_only():
         past = raw.loc[T - (in_len - 1) * one_h:T].to_numpy()
         assert len(past) == in_len
         assert np.isclose(d["last_pm"][i], past[-1], rtol=1e-5), f"{city} {T}: last_pm"
-        assert np.isclose(d["pm_scale"][i], max(past.std(), PM_SCALE_FLOOR), rtol=1e-5), f"{city} {T}: pm_scale"
-    return "10/10 match"
+        if "pm_std" in d:
+            assert np.isclose(d["pm_std"][i], past.std(), rtol=1e-5), f"{city} {T}: pm_std"
+        else:
+            assert np.isclose(d["pm_scale"][i], max(past.std(), PM_SCALE_FLOOR), rtol=1e-5), f"{city} {T}: pm_scale"
+    return f"10/10 match ({kind})"
 
 
 @check("6. shapes: (cnn,lstm) x residual x window-scale x future -> (B,24,3), sorted quantiles")
@@ -263,11 +267,75 @@ def determinism():
     return "; ".join(out) + " (each reproduced exactly)"
 
 
+@check("8. floor 3.0 reproduces v1 exactly: pm_scale of every train+valcity window, a first-batch loss, a prediction")
+def floor_reproduces_v1():
+    """v1.1 stores the raw pm_std and applies the floor at use time. With the default floor 3.0 this must give
+    EXACTLY the v1 numbers. The v1 formula, max(std of the 72 raw input hours, 3.0) rounded to float32, is
+    re-implemented here from data/interim and compared bit for bit with the new loading path."""
+    from numpy.lib.stride_tricks import sliding_window_view
+    from src.evaluate import load_checkpoint, predict, prepare_inputs
+    from src.features import pm_scale_from
+    from src.losses import pinball_loss
+    from src.models import training_target
+    from src.train import batch_loss, load_group, parse_args, prepare
+    in_len = CFG["window"]["input_hours"]
+
+    def v1_pm_scale(d):
+        out = np.empty(len(d["y"]), "float32")
+        for city in np.unique(d["city"]):
+            m = d["city"] == city
+            pm = FRAMES[str(city)]["pm25"].asfreq("1h")
+            pos = pm.index.get_indexer(pd.to_datetime(d["end_time"][m]))
+            assert (pos >= in_len - 1).all(), f"{city}: window end not found in interim data"
+            past = sliding_window_view(pm.to_numpy(dtype="float64"), in_len)[pos - in_len + 1]
+            out[m] = np.maximum(past.std(axis=-1), 3.0).astype("float32")
+        return out
+
+    n = 0
+    old = {}
+    for g in ["train", "valcity"]:
+        d = group(g)
+        old[g] = v1_pm_scale(d)
+        assert np.array_equal(old[g], pm_scale_from(d, 3.0)), f"{g}: pm_scale differs from v1"
+        n += len(old[g])
+
+    # first-batch loss: same seeded model, same 128 training windows, v1 pm_scale vs the v1.1 path
+    argv = ["--model", "cnn", "--residual", "--window-scale", "--demean", "pressure,temperature,humidity",
+            "--seed", "42"]
+    args = parse_args(argv)
+    set_seed(42)
+    ctx = prepare(args, CFG, torch.device("cpu"))
+    model = ctx["model"].eval()
+    X, y, lp, pstd, Xf = (t[:128] for t in load_group("train", args.drop, args.demean))
+    new_loss = batch_loss(model, (X, y, lp, pstd, Xf), ctx, torch.device("cpu"), train=False).item()
+    old_ps = torch.from_numpy(old["train"][:128])
+    old_loss = pinball_loss(model(X), training_target(y, lp, old_ps, SCALER, True), CFG["quantiles"]).item()
+    assert new_loss == old_loss, f"first-batch loss {new_loss} != v1 {old_loss}"
+
+    # prediction of a trained window-scale checkpoint on 512 validation-city windows
+    from src.utils import CHECKPOINTS
+    msg = f"{n} windows bit-identical; first-batch loss {new_loss:.6f} == v1"
+    ck = next((p for p in sorted(CHECKPOINTS.glob("*_ws_*.pt")) if "_fut" not in p.name), None)
+    if ck is None:
+        return msg + "; no window-scale checkpoint present, prediction part skipped"
+    model, _ = load_checkpoint(ck, CFG, torch.device("cpu"))
+    assert model.scale_floor == 3.0 or "_fl" in ck.name
+    if model.scale_floor != 3.0:
+        return msg + f"; {ck.name} has floor {model.scale_floor}, prediction part skipped"
+    d = group("valcity")
+    Xv = prepare_inputs(model, d["X"][:512])
+    p_new = predict(model, Xv, torch.device("cpu"), last_pm=d["last_pm"][:512],
+                    pm_scale=pm_scale_from(d, model.scale_floor)[:512])
+    p_old = predict(model, Xv, torch.device("cpu"), last_pm=d["last_pm"][:512], pm_scale=old["valcity"][:512])
+    assert np.array_equal(p_new, p_old), "prediction differs from v1"
+    return msg + f"; prediction of {ck.name} on 512 valcity windows identical"
+
+
 def main():
     """Run all sanity checks and print a PASS/FAIL summary."""
     print(f"cities in data: {sorted(FRAMES)}\nheld_out: {sorted(HELD)}  val_cities: {sorted(VALC)}\n")
     for fn in [no_city_leak, scaler_train_only, alignment, no_pm_in_future, pm_stats_past_only,
-               shapes, unchanged_when_off, determinism]:
+               shapes, unchanged_when_off, determinism, floor_reproduces_v1]:
         fn()
     n_fail = sum(not ok for _, ok in RESULTS)
     print(f"\n{len(RESULTS) - n_fail}/{len(RESULTS)} checks passed")

@@ -28,7 +28,28 @@ def validate_config(cfg):
         raise ValueError(
             f"config.yaml error: {both} listed in BOTH `held_out` (test cities) and `val_cities` "
             f"(validation cities). A city can be in only one of them - remove it from one list.")
+    # v1.1: the lists can have any length (4 validation, 3 test cities). A misspelt name would otherwise silently
+    # drop a city from its group (and leave it out of every split), so every listed city must be in `cities`.
+    known = {c["name"] for c in cfg.get("cities") or []}
+    unknown = sorted((held_out | val_cities) - known) if known else []
+    if unknown:
+        raise ValueError(f"config.yaml error: {unknown} in `held_out`/`val_cities` but not in `cities`.")
     return cfg
+
+
+def city_groups(cfg):
+    """City lists by role from config.yaml: train (everything not listed), validation, test."""
+    held, val = list(cfg.get("held_out") or []), list(cfg.get("val_cities") or [])
+    train = [c["name"] for c in cfg.get("cities") or [] if c["name"] not in set(held) | set(val)]
+    return {"train": train, "validation": val, "test": held}
+
+
+def print_groups(cfg):
+    """Print the city groups from config.yaml (done at the start of every training / evaluation run)."""
+    g = city_groups(cfg)
+    print(f"cities (config.yaml) | train ({len(g['train'])}): {', '.join(g['train']) or '-'} | "
+          f"validation ({len(g['validation'])}): {', '.join(g['validation']) or '-'} | "
+          f"test ({len(g['test'])}): {', '.join(g['test']) or '-'}")
 
 
 def load_config(path=None):

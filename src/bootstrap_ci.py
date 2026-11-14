@@ -18,7 +18,13 @@ Method:
 Data: ONLY the cached ensemble predictions in results/predictions/ (written by src.ensemble) and the window files.
 Nothing is recomputed; if a cache file is missing or stale the script stops and says so.
 
-Usage:  py -m src.bootstrap_ci
+Scopes: the heldout group overall, each held-out city on its own (any number of test cities), and the valcity
+group overall.
+
+Usage:  py -m src.bootstrap_ci                       (v1: the two v1 headline ensembles)
+        py -m src.bootstrap_ci --variants <name> <name> [--labels "..." "..."] [--seeds 42 43 44]
+        py -m src.bootstrap_ci --shrink both          v1.1: also score "<variant>+shrink" (src/shrink.py weights)
+        --out bootstrap_ci_v1_1                       output base name in results/ (default bootstrap_ci)
 Writes  results/bootstrap_ci.csv and results/bootstrap_ci.md
 """
 import argparse
@@ -27,6 +33,7 @@ import numpy as np
 import pandas as pd
 
 from src.posthoc import PRED_DIR, RESULTS, ckpt_path, load_group
+from src.shrink import apply_shrink, load_shrink, shrink_modes, shrink_path
 
 N_BOOT = 2000
 SEED = 123
@@ -34,7 +41,12 @@ LEVEL = 0.95
 SEEDS = [42, 43, 44]
 VARIANTS = [("LSTM b ensemble (headline)", "lstm_res_ws_dm-pressure-temperature-humidity"),
             ("CNN b ensemble", "cnn_res_ws_dm-pressure-temperature-humidity")]
-SCOPES = [("heldout", None), ("heldout", "canberra"), ("heldout", "fairbanks"), ("valcity", None)]
+
+
+def scopes():
+    """(group, city or None): heldout overall, every held-out city, valcity overall (cities read from the files)."""
+    held = sorted(set(load_group("heldout")["city"].tolist()))
+    return [("heldout", None)] + [("heldout", c) for c in held] + [("valcity", None)]
 
 
 def day_block_bootstrap(err_model, err_ref, city, day, n_boot=N_BOOT, seed=SEED, level=LEVEL):
@@ -88,13 +100,26 @@ def load_cached_ensemble(name, group, seeds=SEEDS):
     return c["q"]
 
 
-def run(n_boot=N_BOOT, seed=SEED):
-    """All rows of the table (both ensembles x held-out overall / per city / valcity)."""
+def run(n_boot=N_BOOT, seed=SEED, variants=VARIANTS, seeds=SEEDS, shrink="off"):
+    """All rows of the table: each (label, variant) [and its +shrink version] x heldout overall / per held-out
+    city / valcity overall."""
     rows = []
-    for label, name in VARIANTS:
-        for group, only_city in SCOPES:
+    jobs = []
+    for label, name in variants:
+        for shrunk in shrink_modes(shrink):
+            sh = None
+            if shrunk:
+                sh = load_shrink(name)
+                if sh is None:
+                    raise SystemExit(f"No {shrink_path(name).name}: run `py -m src.shrink` for {name} first.")
+                if sorted(sh.get("seeds", [])) != sorted(seeds):
+                    raise SystemExit(f"{shrink_path(name).name} was fitted on seeds {sh.get('seeds')}, not {seeds}.")
+            jobs.append((label + (" +shrink" if shrunk else ""), name, name + ("+shrink" if shrunk else ""), sh))
+    for label, name, shown, sh in jobs:
+        for group, only_city in scopes():
             g = load_group(group)
-            q50 = load_cached_ensemble(name, group)[..., 1]
+            q = load_cached_ensemble(name, group, seeds)
+            q50 = (apply_shrink(q, g["last_pm"], sh) if sh is not None else q)[..., 1]
             y = g["y_ug"]
             err_m = np.abs(q50 - y).mean(axis=1)
             err_p = np.abs(g["last_pm"][:, None] - y).mean(axis=1)
@@ -104,7 +129,7 @@ def run(n_boot=N_BOOT, seed=SEED):
                 raise SystemExit(f"no {group} windows for city {only_city}")
             r = day_block_bootstrap(err_m[m], err_p[m], g["city"][m], day[m], n_boot=n_boot, seed=seed)
             mae_p = float(err_p[m].mean())
-            rows.append({"model": label, "variant": name, "group": group,
+            rows.append({"model": label, "variant": shown, "group": group,
                          "city": only_city or "all (" + "+".join(sorted(set(g["city"].tolist()))) + ")",
                          "mae_model": float(err_m[m].mean()), "mae_persistence": mae_p, **r,
                          "rel_diff_pct": 100 * r["mean_diff"] / mae_p,
@@ -137,15 +162,31 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
     ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--variants", nargs="+", default=None,
+                    help="ensemble variant names (default: the two v1 headline ensembles)")
+    ap.add_argument("--labels", nargs="+", default=None, help="display names, one per variant (default: the name)")
+    ap.add_argument("--seeds", type=int, nargs="+", default=SEEDS, help="ensemble seeds (default 42 43 44)")
+    ap.add_argument("--shrink", default="off", choices=["off", "on", "both"],
+                    help="also/only score each variant with shrinkage toward persistence (src/shrink.py)")
+    ap.add_argument("--out", default="bootstrap_ci", help="output base name in results/ (default bootstrap_ci)")
     args = ap.parse_args(argv)
-    df = run(args.n_boot, args.seed)
+    from src.utils import load_config, print_groups
+    print_groups(load_config())
+    if args.variants:
+        labels = args.labels or args.variants
+        if len(labels) != len(args.variants):
+            ap.error("--labels needs one label per variant")
+        variants = list(zip(labels, args.variants))
+    else:
+        variants = VARIANTS
+    df = run(args.n_boot, args.seed, variants, args.seeds, args.shrink)
     RESULTS.mkdir(exist_ok=True)
-    df.to_csv(RESULTS / "bootstrap_ci.csv", index=False)
-    write_markdown(df, RESULTS / "bootstrap_ci.md")
+    df.to_csv(RESULTS / f"{args.out}.csv", index=False)
+    write_markdown(df, RESULTS / f"{args.out}.md")
     pd.set_option("display.width", 220)
     print(df[["model", "group", "city", "n_days", "n_windows", "mean_diff", "ci_low", "ci_high",
               "p_model_better"]].round(3).to_string(index=False))
-    print("-> results/bootstrap_ci.csv, results/bootstrap_ci.md")
+    print(f"-> results/{args.out}.csv, results/{args.out}.md")
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ import pandas as pd
 import torch
 
 from src.ckpt_name import checkpoint_for
+from src.features import pm_scale_from
 from src.evaluate import EVAL_NOISE_SEED, load_checkpoint, predict, prepare_inputs, to_ugm3
 from src.models import add_future_noise_numpy
 from src.utils import PROCESSED, RESULTS, ROOT, load_config
@@ -52,7 +53,7 @@ def score(ckpt, vc, noise):
     model, _ = load_checkpoint(ckpt, load_config(), torch.device("cpu"))
     Xf = add_future_noise_numpy(vc["X_future"], noise, seed=EVAL_NOISE_SEED) if model.n_future else None
     q = predict(model, prepare_inputs(model, vc["X"]), torch.device("cpu"), X_future=Xf,
-                last_pm=vc["last_pm"], pm_scale=vc["pm_scale"])
+                last_pm=vc["last_pm"], pm_scale=pm_scale_from(vc, model.scale_floor))
     y = to_ugm3(vc["y"], model.scaler)
     mae = float(np.abs(q[..., 1] - y).mean())
     mae_p = float(np.abs(vc["last_pm"][:, None] - y).mean())

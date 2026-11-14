@@ -12,6 +12,9 @@ in-sample; heldout is the fair test).
 
 Usage:  py -m src.compare_variants --variants cnn lstm_res cnn_res_ws_fut cnn_res_ws_fut@42
         (a name uses all seeds found = ensemble; name@42,43 picks seeds)
+v1.1 shrinkage toward persistence (src/shrink.py, weights fitted on the validation cities):
+        --shrink off (default, v1 behaviour) | on | both   -> rows named "<variant>+shrink"
+        or add "+shrink" to one spec, e.g. lstm_res_ws_dm-pressure-temperature-humidity+shrink
 Writes  results/summary_table.csv and results/summary_table.md
 """
 import argparse
@@ -21,7 +24,8 @@ import pandas as pd
 from src.calibrate import apply_calibration, fit_offsets
 from src.posthoc import (GROUPS, REALISTIC_NOISE, RESULTS, baseline_predictions, coverage_width, get_predictions,
                          load_group, mae, onset_scores, parse_spec, rmse, skill, write_markdown)
-from src.utils import load_config
+from src.shrink import shrink_modes, with_shrink
+from src.utils import load_config, print_groups
 
 SHORT = {0: "[PERFECT weather]", 1: "[REALISTIC weather]"}
 
@@ -69,17 +73,24 @@ def main(argv=None):
     ap.add_argument("--variants", nargs="+", required=True, help="e.g. cnn_res_ws_fut lstm_res_ws_fut@42")
     ap.add_argument("--groups", nargs="+", default=GROUPS)
     ap.add_argument("--realistic-noise", type=float, default=REALISTIC_NOISE)
+    ap.add_argument("--shrink", default="off", choices=["off", "on", "both"],
+                    help="score each variant without (off), with (on) or with and without (both) shrinkage")
     args = ap.parse_args(argv)
     cfg = load_config()
+    print_groups(cfg)
     thr, level = 55.5, cfg["alerts"].get("calibration_level", 0.8)
 
     rows = []
     for spec in args.variants:
-        name, seeds = parse_spec(spec)
-        P = get_predictions(name, seeds, noise=0.0)
-        rows += variant_rows(P, args.groups, thr, level)
-        if P["n_future"]:
-            rows += variant_rows(get_predictions(name, seeds, noise=args.realistic_noise), args.groups, thr, level)
+        forced = spec.endswith("+shrink")
+        name, seeds = parse_spec(spec[:-len("+shrink")] if forced else spec)
+        modes = [True] if forced else shrink_modes(args.shrink)
+        settings = [get_predictions(name, seeds, noise=0.0)]
+        if settings[0]["n_future"]:
+            settings.append(get_predictions(name, seeds, noise=args.realistic_noise))
+        for P in settings:
+            for shrunk in modes:
+                rows += variant_rows(with_shrink(P) if shrunk else P, args.groups, thr, level)
     rows += baseline_rows(args.groups, thr)
     order = {g: i for i, g in enumerate(args.groups)}
     df = pd.DataFrame(rows).sort_values("group", key=lambda s: s.map(order), kind="stable").reset_index(drop=True)
@@ -96,6 +107,9 @@ def main(argv=None):
         "Persistence never warns there, so its recall and F1 are 0 by construction (precision undefined).",
         "valcity was used for checkpoint selection and calibration; report heldout as the unseen-city result.",
     ]
+    if any("+shrink" in v for v in df["variant"]):
+        notes.append("+shrink rows: forecast pulled toward the last observed value with per-hour weights fitted on "
+                     "valcity only (src/shrink.py), so their valcity numbers are in-sample.")
     write_markdown(df, RESULTS / "summary_table.md", "Summary: variants x groups", notes)
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 30)

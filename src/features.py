@@ -38,21 +38,54 @@ def demean_features(X, groups):
     return X
 
 
-PM_SCALE_FLOOR = 3.0
+PM_SCALE_FLOOR = 3.0   # v1 default floor of the window scale (ug/m3); tunable per run since v1.1 (--scale-floor)
 
 
-def window_pm_stats(pm_past):
+def window_pm_std(pm_past):
     """pm_past: (..., input_hours) RAW PM2.5 (ug/m3) of the INPUT hours only.
 
-    Returns (last_pm, pm_scale). Only the past 72 h are used, so nothing about the target leaks in.
-    std uses ddof=0 (population std of those 72 values). No parameter is fitted on any dataset:
-    each window is scaled by its own history, so a dirty city (std ~ 50) and a clean city (std ~ 3)
-    produce targets of similar size and the loss is no longer dominated by the dirtiest cities.
+    Returns (last_pm, pm_std) as float32: the last input value and the population std (ddof=0) of the input hours.
+    Only the past 72 h are used, so nothing about the target leaks in. No parameter is fitted on any dataset.
+
+    v1.1: the window files store this RAW std (`pm_std`) instead of the floored scale, so the floor can be chosen
+    per training run (it is a tuning setting) without rebuilding the windows.
     """
     pm_past = np.asarray(pm_past, dtype="float64")
-    last_pm = pm_past[..., -1]
-    pm_scale = np.maximum(pm_past.std(axis=-1), PM_SCALE_FLOOR)
-    return last_pm.astype("float32"), pm_scale.astype("float32")
+    return pm_past[..., -1].astype("float32"), pm_past.std(axis=-1).astype("float32")
+
+
+def scale_from_std(pm_std, floor=PM_SCALE_FLOOR):
+    """pm_scale = max(pm_std, floor). The floor stops near-constant (very clean) windows from being divided by a
+    tiny number, which would blow up their normalised targets.
+
+    Bit-exact with v1 for floor 3.0: v1 computed max(std_float64, 3.0) and then rounded to float32. Rounding to
+    float32 is monotone and 3.0 is exact in float32, so max(round(std), 3.0) == round(max(std, 3.0)) always."""
+    return np.maximum(np.asarray(pm_std, dtype="float32"), np.float32(floor)).astype("float32")
+
+
+def window_pm_stats(pm_past, floor=PM_SCALE_FLOOR):
+    """(last_pm, pm_scale) for raw input hours: the v1 interface, kept for callers that want the floored scale."""
+    last_pm, pm_std = window_pm_std(pm_past)
+    return last_pm, scale_from_std(pm_std, floor)
+
+
+def pm_scale_from(arrays, floor=PM_SCALE_FLOOR):
+    """pm_scale for every window of a loaded window file (dict-like with .files or keys), for a given floor.
+
+    New files (v1.1) hold the raw `pm_std` -> max(pm_std, floor).
+    Old files (v1) hold only `pm_scale` = max(std, 3.0). max(pm_scale, floor) is still exact for any floor >= 3.0
+    (max(max(std, 3), f) = max(std, f) when f >= 3), but a smaller floor cannot be recovered from those files,
+    so that case raises and asks for `py -m src.windows` to be re-run."""
+    keys = arrays.files if hasattr(arrays, "files") else list(arrays)
+    if "pm_std" in keys:
+        return scale_from_std(arrays["pm_std"], floor)
+    if "pm_scale" in keys:
+        if floor < PM_SCALE_FLOOR:
+            raise ValueError(f"scale floor {floor} < {PM_SCALE_FLOOR} needs window files with pm_std; these were built "
+                             "by v1 (pm_scale only). Re-run `py -m src.windows`.")
+        return scale_from_std(arrays["pm_scale"], floor)
+    n = len(arrays["y"]) if "y" in keys else 0
+    return np.ones(n, "float32")
 
 
 FUTURE_ABS = ["wind_speed_10m", "precipitation", "wind_dir_sin", "wind_dir_cos"]

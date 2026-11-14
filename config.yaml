@@ -30,6 +30,14 @@ cities:
   # --- extra cities (added to replace johannesburg and widen variety)
   - {name: seattle,      lat: 47.61,  lon: -122.33, candidates: 5}
   - {name: addis_ababa,  lat: 9.03,   lon: 38.74,   candidates: 5}
+  - {name: chicago,        lat: 41.88,  lon: -87.63,  candidates: 5}
+  - {name: salt_lake_city, lat: 40.76,  lon: -111.89, candidates: 5}
+  - {name: almaty,         lat: 43.24,  lon: 76.89,   candidates: 10}
+  - {name: sofia,          lat: 42.70,  lon: 23.32,   candidates: 5}
+  - {name: krakow,         lat: 50.06,  lon: 19.94,   candidates: 10}
+  - {name: houston,        lat: 29.76,  lon: -95.37,  candidates: 10}
+  - {name: sao_paulo,      lat: -23.55, lon: -46.63,  candidates: 10}
+  - {name: hanoi,          lat: 21.03,  lon: 105.85,  candidates: 10}
   # - {name: almaty,       lat: 43.24,  lon: 76.89,   candidates: 5}
 
 # Whole cities never seen in training (the "unseen-city" test).
@@ -63,6 +71,7 @@ training:
   hidden: 64
   layers: 2
   dropout: 0.1
+  weight_decay: 0.0       # Adam weight decay (L2); v1.1 tuning setting, 0.0 = v1 behaviour
 
 alerts:
   high_threshold: 55.5    # ug/m3, used for the high-pollution precision/recall/F1

@@ -17,8 +17,8 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import precision_recall_fscore_support
 
-from src.features import TARGET_INDEX, demean_features, drop_features
-from src.utils import CHECKPOINTS, PROCESSED, RESULTS, get_device, load_config
+from src.features import PM_SCALE_FLOOR, TARGET_INDEX, demean_features, drop_features, pm_scale_from
+from src.utils import CHECKPOINTS, PROCESSED, RESULTS, get_device, load_config, print_groups
 
 TEST_SETS = ["train", "same_val", "same_test", "valcity", "heldout"]
 EVAL_NOISE_SEED = 123
@@ -100,6 +100,11 @@ def load_checkpoint(path, cfg, device):
     model.future_label = ck.get("future_label", "")
     model.scaler = ck.get("scaler") or load_scaler()
     model.seed = ck.get("seed")
+    # v1.1: window-scale floor and tuning settings travel with the checkpoint. Checkpoints written before v1.1
+    # have no such fields; they were all trained with the v1 floor 3.0.
+    model.scale_floor = float(ck.get("scale_floor", PM_SCALE_FLOOR))
+    model.hparams = ck.get("hparams", {})
+    model.augment = bool(ck.get("augment", False))
     tag = ck.get("tag")
     if tag is None:
         tag = ck["model"] + ("_res" if residual else "") + \
@@ -119,6 +124,7 @@ def main(argv=None):
     from src.models import add_future_noise_numpy
 
     cfg = load_config()
+    print_groups(cfg)
     device = get_device()
     thr = cfg["alerts"]["high_threshold"]
     noise = args.future_eval_noise
@@ -141,7 +147,7 @@ def main(argv=None):
                 Xf = add_future_noise_numpy(d["X_future"], noise, seed=EVAL_NOISE_SEED)
             pred = predict(model, prepare_inputs(model, d["X"]), device, X_future=Xf,
                            last_pm=d["last_pm"] if "last_pm" in d.files else None,
-                           pm_scale=d["pm_scale"] if "pm_scale" in d.files else None)
+                           pm_scale=pm_scale_from(d, model.scale_floor))
             y = to_ugm3(d["y"], model.scaler)
             lo, med, hi = pred[..., 0], pred[..., 1], pred[..., -1]
             m = compute_metrics(y, med, lo, hi, thr)

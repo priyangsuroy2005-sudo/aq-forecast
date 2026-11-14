@@ -55,7 +55,9 @@ LIVE_CHECKS = RESULTS / "live_checks"
 MIN_CHECK_HOURS = 18
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 
-NOTE_UNSEEN = "Unseen city, not formally evaluated; the evaluated unseen cities are Canberra and Fairbanks."
+# The evaluated test cities come from config.yaml (v1: canberra, fairbanks; v1.1: the 3 drawn cities).
+NOTE_UNSEEN = ("Unseen city, not formally evaluated; the evaluated unseen (test) cities are "
+               + ", ".join(c.replace("_", " ").title() for c in (load_config().get("held_out") or [])) + ".")
 NOTE_INTERVAL = "Interval is the raw model band (80% nominal); calibration did not transfer to unseen test cities."
 NOTE_WEATHER = "weather = Open-Meteo forecast model; training used ERA5"
 CSV_HINT = ("You can still get a forecast with the 'Upload CSV' mode, using your own hourly data "
@@ -289,7 +291,8 @@ def build_window(pm, wx, model, cfg=None, lat=0.0, lon=0.0, now=None):
     if problems:
         raise LiveError("Cannot build the 72-hour input window: " + "; ".join(problems) + ". " + CSV_HINT)
 
-    win = latest_window(df.loc[:t_last], model.scaler, in_len, out_len, lat=lat, lon=lon, need_future=False)
+    win = latest_window(df.loc[:t_last], model.scaler, in_len, out_len, lat=lat, lon=lon, need_future=False,
+                        floor=getattr(model, "scale_floor", 3.0))   # v1.1: the model's own window-scale floor
     interp = block["pm25"].notna() & after_rules.reindex(idx).isna()
     removed = raw_pm.reindex(idx).notna() & after_rules.reindex(idx).isna()
     return {"X": prepare_inputs(model, win["X"]), "last_pm": win["last_pm"], "pm_scale": win["pm_scale"],

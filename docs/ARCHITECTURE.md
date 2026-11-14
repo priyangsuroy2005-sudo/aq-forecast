@@ -37,7 +37,7 @@ download_pm25 + download_weather -> clean -> windows -> train -> checkpoints/*.p
 ## 5. Evaluation
 - `src/evaluate.py`: MAE, RMSE, interval coverage and high-pollution F1 for every checkpoint and window group.
 - `src/baselines.py`: persistence, same-hour-yesterday and ridge regression baselines.
-- `src/sanity_checks.py`: leakage, alignment, shape and determinism checks (8 checks).
+- `src/sanity_checks.py`: leakage, alignment, shape and determinism checks, plus (v1.1) proof that the default scale floor 3.0 reproduces v1 exactly (9 checks).
 
 ## 6. Post-hoc tools (no training)
 - `src/posthoc.py`: shared loading and cached predictions (`results/predictions/`).
@@ -46,6 +46,15 @@ download_pm25 + download_weather -> clean -> windows -> train -> checkpoints/*.p
 - `src/event_metrics.py`: onset warnings, lead-time blocks and per-city tables.
 - `src/compare_variants.py`: summary table of all variants and baselines.
 - `src/bootstrap_ci.py`: day-block bootstrap interval of MAE(model) − MAE(persistence), from the cached ensemble predictions.
+- `src/shrink.py` (v1.1): shrinkage toward persistence, one weight per lead hour fitted on the validation cities; `--shrink off|on|both` in compare_variants, event_metrics and bootstrap_ci.
+
+## v1.1 tuning (docs/V1_1_PROTOCOL.md)
+- `src/train.py` flags `--lr`, `--dropout`, `--hidden`, `--weight-decay`, `--scale-floor`, `--augment`: defaults reproduce v1 exactly; non-default values appear in the checkpoint name and are stored in the checkpoint.
+- The window files store the raw `pm_std`; the scale floor is applied at use time from the checkpoint.
+- `scripts/tuning_runs.json`, `scripts/run_tuning.ps1`: 7 one-factor-at-a-time runs per architecture, seed 42.
+- `src/select_tuning.py`: the 2% adoption rule on validation-city MAE only, with one confirmation run if two or more settings are adopted; writes `results/tuning_selection.json`.
+- `scripts/run_final.ps1`: the chosen configuration and the v1 baseline, seeds 42, 43, 44, both architectures.
+- `src/tools/draw_test_cities.py`: v1.1 draw (seed 2027, 3 cities, v1 cities excluded); runs once (refuses a second run without `--force`).
 - `src/figures.py`: report figures.
 - `src/make_samples.py`: small demo CSVs in `data/sample/`.
 

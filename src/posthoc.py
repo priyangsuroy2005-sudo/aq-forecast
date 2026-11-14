@@ -106,10 +106,12 @@ def _predict_one(path, g, noise):
     import torch
     from src.evaluate import EVAL_NOISE_SEED, load_checkpoint, predict, prepare_inputs
     from src.models import add_future_noise_numpy
+    from src.features import pm_scale_from
     model, _ = load_checkpoint(path, load_config(), torch.device("cpu"))
     Xf = add_future_noise_numpy(g["X_future"], noise, seed=EVAL_NOISE_SEED) if model.n_future else None
+    # v1.1: the floor belongs to the checkpoint (pm_scale = max(pm_std, floor)); v1 checkpoints -> 3.0
     return predict(model, prepare_inputs(model, g["X"]), torch.device("cpu"), X_future=Xf,
-                   last_pm=g["last_pm"], pm_scale=g["pm_scale"]), model.n_future
+                   last_pm=g["last_pm"], pm_scale=pm_scale_from(g, model.scale_floor)), model.n_future
 
 
 def checkpoint_uses_future(name, seed):

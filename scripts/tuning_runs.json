@@ -1,0 +1,16 @@
+{
+  "_comment": "v1.1 one-factor-at-a-time tuning (docs/V1_1_PROTOCOL.md). Single source of truth, read by scripts/run_tuning.ps1, src/select_tuning.py and scripts/run_final.ps1. Every run = --model <arch> + common + change. 'factor' groups alternatives of the same setting (only the better one can enter the combined configuration). Single seed; 7 runs per architecture.",
+  "seed": 42,
+  "margin": 0.02,
+  "common": ["--residual", "--window-scale", "--demean", "pressure,temperature,humidity"],
+  "changes": [
+    {"id": "base",    "factor": "base",         "args": []},
+    {"id": "fl1.5",   "factor": "scale_floor",  "args": ["--scale-floor", "1.5"]},
+    {"id": "fl5",     "factor": "scale_floor",  "args": ["--scale-floor", "5.0"]},
+    {"id": "lr3e-4",  "factor": "lr",           "args": ["--lr", "0.0003"]},
+    {"id": "do0.3",   "factor": "dropout",      "args": ["--dropout", "0.3"]},
+    {"id": "wd1e-4",  "factor": "weight_decay", "args": ["--weight-decay", "0.0001"]},
+    {"id": "h32",     "factor": "hidden",       "args": ["--hidden", "32"]}
+  ],
+  "architectures": ["cnn", "lstm"]
+}

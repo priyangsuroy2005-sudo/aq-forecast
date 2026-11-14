@@ -285,7 +285,7 @@ else:
 
 try:
     win = latest_window(df, model.scaler, cfg["window"]["input_hours"], H, lat=lat, lon=lon,
-                        need_future=bool(model.n_future))
+                        need_future=bool(model.n_future), floor=model.scale_floor)
 except ValueError as e:
     st.error(str(e))
     st.stop()

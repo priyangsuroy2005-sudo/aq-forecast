@@ -83,7 +83,7 @@ py -m pip install -r requirements.txt
 The repository ships the final checkpoints and three demo files, so the dashboard and tests work straight away:
 ```powershell
 streamlit run src/app/dashboard.py     # sidebar "Input": Sample file or Upload CSV (offline)
-py -m unittest discover -s tests -v    # 48 tests, no network (fake API responses)
+py -m unittest discover -s tests -v    # 81 tests, no network (fake API responses, synthetic data)
 ```
 
 ### 3. Set the OpenAQ key (needed for downloading and for live mode)
@@ -100,7 +100,7 @@ py -m src.download_weather     # data/raw/weather/<city>.csv
 py -m src.tools.check_data     # rows, date range and PM2.5 summary per city
 py -m src.clean                # data/interim/
 py -m src.windows              # data/processed/ (windows + train-only scaler)
-py -m src.sanity_checks        # leakage / alignment / shape checks: must print "8/8 checks passed"
+py -m src.sanity_checks        # leakage / alignment / shape checks: must print "9/9 checks passed"
 ```
 
 ### 5. Train

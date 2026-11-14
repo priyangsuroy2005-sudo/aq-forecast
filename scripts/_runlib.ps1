@@ -12,6 +12,34 @@
 # - py -u: unbuffered output, so log lines appear while an epoch finishes, not at the very end.
 # - Every log line gets a [HH:mm:ss] prefix, so seconds per epoch can be read straight from the log.
 
+# v1.1: is there ANY .done marker in $LogDir (whatever its run name) that recorded this checkpoint with the same
+# epochs setting? Why: the same configuration + seed can appear under two run names (the tuning base run and the
+# final baseline seed 42, or the chosen tuning run and the final seed 42). Training is deterministic, so retraining
+# it would only cost time and overwrite an identical checkpoint.
+function Find-DoneMarkerFor([string]$LogDir, [string]$Ckpt, [string]$EpochTag) {
+    if (-not (Test-Path $LogDir)) { return $null }
+    $full = [System.IO.Path]::GetFullPath($Ckpt)
+    foreach ($f in Get-ChildItem -Path $LogDir -Filter "*.done" -ErrorAction SilentlyContinue) {
+        try { $m = Get-Content $f.FullName -Raw | ConvertFrom-Json } catch { continue }
+        if ($null -eq $m.checkpoint) { continue }
+        try { $mfull = [System.IO.Path]::GetFullPath([string]$m.checkpoint) } catch { continue }
+        if (($mfull -eq $full) -and ($m.epochs -eq $EpochTag)) { return $f.Name }
+    }
+    return $null
+}
+
+# v1.1 safety: the v1.1 base configuration has the SAME checkpoint name as v1's cnn_b / lstm_b seed 42. Training v1.1
+# while the v1 checkpoints are still in checkpoints/ would overwrite them. Prompt C moves v1 outputs to archive_v1_0/.
+function Assert-V1Archived([switch]$AllowOverwrite) {
+    if ($AllowOverwrite) { return }
+    if (-not (Test-Path "archive_v1_0")) {
+        Write-Host "REFUSED: archive_v1_0\ does not exist. Move the v1 checkpoints/, results/ and data\processed\ into" -ForegroundColor Red
+        Write-Host "archive_v1_0\ first (v1.1 runs would overwrite v1 checkpoints with the same name)." -ForegroundColor Red
+        Write-Host "Override with -AllowOverwrite only if you are sure." -ForegroundColor Red
+        exit 1
+    }
+}
+
 function Get-CheckpointPath([string[]]$TrainArgs) {
     $p = & py -m src.ckpt_name @TrainArgs
     if ($LASTEXITCODE -ne 0) { throw "could not resolve checkpoint name for: $($TrainArgs -join ' ')" }
@@ -47,6 +75,14 @@ function Invoke-TrainingRuns {
             if ($marker.epochs -eq $epochTag) {
                 Write-Host "[$name] skipped: already finished ($ckpt)" -ForegroundColor DarkGray
                 $summary += [pscustomobject]@{run = $name; status = "skipped (done)"; minutes = 0; checkpoint = $ckpt}
+                continue
+            }
+        }
+        if (Test-Path $ckpt) {
+            $other = Find-DoneMarkerFor $LogDir $ckpt $epochTag
+            if ($null -ne $other) {
+                Write-Host "[$name] skipped: same checkpoint already finished under $other ($ckpt)" -ForegroundColor DarkGray
+                $summary += [pscustomobject]@{run = $name; status = "skipped (done as $($other -replace '\.done$',''))"; minutes = 0; checkpoint = $ckpt}
                 continue
             }
         }
