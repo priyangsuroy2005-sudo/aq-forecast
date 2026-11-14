@@ -1,0 +1,14 @@
+Draw made 2026-11-14 19:47, seed 2027, n 3, min rows 17000
+Rule: random.Random(seed).sample(sorted eligible pool, n)
+Excluded (already used, 18): addis_ababa, bangkok, beijing, canberra, chiang_mai, denver, dhaka, fairbanks, lahore, lima, london, los_angeles, medellin, nairobi, phoenix, santiago, seattle, warsaw
+Eligible pool (8; name, PM2.5 rows): almaty (20621), chicago (24359), hanoi (21348), houston (21059), krakow (21498), salt_lake_city (24319), sao_paulo (22340), sofia (22501)
+Not eligible (fewer rows or not downloaded): none
+DRAWN TEST CITIES: ['almaty', 'chicago', 'houston']
+
+Now set these lines in config.yaml:
+  held_out: [almaty, chicago, houston]
+  val_cities: [bangkok, santiago, canberra, fairbanks]
+Undrawn eligible new cities simply stay in the `cities` list as TRAINING cities: hanoi, krakow, salt_lake_city, sao_paulo, sofia.
+No city needs to be removed.
+
+WARNING: run this draw ONCE. Re-running it (e.g. with --force, another seed or another pool) until the test cities look convenient defeats its purpose: the test set would no longer be a random draw.

@@ -41,10 +41,10 @@ cities:
   # - {name: almaty,       lat: 43.24,  lon: 76.89,   candidates: 5}
 
 # Whole cities never seen in training (the "unseen-city" test).
-# After the seeded draw (random.Random(2026).sample(...)) ADD the two chosen new cities here,
-# e.g. [bangkok, santiago, <draw 1>, <draw 2>]. Don't look at their results until the final evaluation.
-held_out: [canberra, fairbanks]
-val_cities: [bangkok, santiago]    # AFTER the draw: set val_cities: [bangkok, santiago] and held_out to the two drawn cities
+# v1.1: drawn with seed 2027 from the new cities (docs/draw_log_v1_1.txt). Don't look at their results
+# until the final evaluation. The v1 test cities (canberra, fairbanks) are now validation cities.
+held_out: [almaty, chicago, houston]
+val_cities: [bangkok, santiago, canberra, fairbanks]
 
 window:
   input_hours: 72
