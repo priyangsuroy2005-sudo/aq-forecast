@@ -5,9 +5,10 @@
 
 How the headline model was chosen:
 - The variant (`b`) was chosen per architecture by `src/select_final.py`, on the validation cities only (Bangkok, Santiago), before training seeds 43 and 44.
-- The architecture was chosen by the lower ensemble MAE on the validation cities (valcity), before any held-out number was looked at. See `results/headline_decision.txt`.
+- The headline architecture was chosen by the pre-agreed rule on validation-city MAE. The ensemble script also computed held-out numbers in the same step, so the order cannot be proven from the files. See `results/headline_decision.txt`.
   - LSTM 4.174 vs CNN 4.179 µg/m³.
   - That gap is 0.1%, so on validation the two are a statistical tie. The rule only breaks the tie.
+  - On held-out data the CNN ensemble was slightly better than the LSTM (MAE 4.149 vs 4.189), so the choice did not favour the held-out result.
 
 Test cities: **Canberra** and **Fairbanks**. No model, threshold or calibration was fitted on them, and nothing was changed after their numbers were seen.
 
@@ -76,7 +77,7 @@ Skill vs persistence on held-out:
 | Model | Hours 1–12 | Hours 13–24 |
 |---|---|---|
 | LSTM | −3.2% | +1.1% |
-| CNN | −1.5% | +1.6% |
+| CNN | −1.5% | +1.5% |
 
 - On valcity the model loses in both blocks: −13% in hours 1–12 and −2% in hours 13–24.
 - The model's relative position improves with lead time, but the late-hour advantage on held-out cities is only about 1–2%.
@@ -175,6 +176,54 @@ Full tables, including tp/fp/fn: `event_metrics_*_ens42-43-44.csv`.
   - On held-out, `c` is better than `b` for the CNN (−0.24 µg/m³) and the same for the LSTM. On valcity it was slightly worse for both.
   - There is no consistent gain.
 
+## 8. How sure is "no better than persistence"? Day-block bootstrap
+
+The 11,086 held-out windows are not independent: a window starts every 3 h and shares most hours with its neighbours. `src/bootstrap_ci.py` therefore resamples whole calendar days.
+- Days are resampled within each city.
+- 2000 resamples, seed 123.
+- Inputs are the saved ensemble predictions; nothing was retrained.
+
+Difference = MAE(model) − MAE(persistence) in µg/m³; negative means the model is better.
+
+| Model | Group | Days | Difference | 95% interval |
+|---|---|---|---|---|
+| **LSTM b ensemble (headline)** | heldout, both cities | 1451 | **+0.028** | **[−0.078, +0.139]** |
+| LSTM b ensemble | heldout, Canberra | 892 | +0.287 | [+0.181, +0.429] |
+| LSTM b ensemble | heldout, Fairbanks | 559 | −0.398 | [−0.600, −0.212] |
+| LSTM b ensemble | valcity, both cities | 1570 | +0.220 | [+0.183, +0.260] |
+| CNN b ensemble | heldout, both cities | 1451 | −0.012 | [−0.139, +0.123] |
+| CNN b ensemble | heldout, Canberra | 892 | +0.247 | [+0.120, +0.401] |
+| CNN b ensemble | heldout, Fairbanks | 559 | −0.436 | [−0.699, −0.207] |
+| CNN b ensemble | valcity, both cities | 1570 | +0.225 | [+0.183, +0.270] |
+
+In plain words: over both test cities the interval includes zero for both models, so neither is distinguishable from persistence, while the city split is clear (reliably worse than persistence in Canberra and on the validation cities, reliably better in Fairbanks).
+
+Full table: `bootstrap_ci.csv` / `bootstrap_ci.md`. Neighbouring days still overlap through the 72-hour input, so these intervals are, if anything, too narrow.
+
+## 9. Limitations and cautions
+
+- **Most headline checkpoints are barely trained.**
+  - 4 of the 6 headline-family checkpoints were saved after epoch 1: LSTM b seeds 42 and 44, CNN b seeds 43 and 44.
+  - Their validation-city loss never improved after the first epoch, and training stopped after the 6-epoch patience.
+  - The other two were saved at epoch 3 (LSTM b seed 43) and epoch 8 (CNN b seed 42).
+  - Source: `train_log_*.csv` and the `epoch` field in each checkpoint.
+- **Seen cities, later time.** On the training cities' later data (same_test), ridge regression has a lower MAE than the headline LSTM ensemble: **10.87 vs 11.47 µg/m³**. The CNN ensemble scores 10.81 (`summary_table.csv`).
+- **Sample size is smaller than the window counts suggest.**
+  - Windows start every 3 hours and have a 72-hour input, so consecutive windows share 69 of 72 input hours.
+  - The window counts (e.g. 11,086 held-out) are therefore not independent samples (see §8).
+  - There are only 2 validation cities (Bangkok, Santiago) and 2 test cities (Canberra, Fairbanks).
+- **Uneven same_test coverage.**
+  - chiang_mai has no same_test windows.
+  - medellin has only 272 same_test windows, and 33.9% of its hourly PM2.5 is missing after cleaning.
+- **Sensors.**
+  - Beijing, Los Angeles, Bangkok and Santiago average at most 3 sensors (the downloader's default number of candidates); the other cities up to 4.
+  - The number of sensors actually kept per city was not recorded.
+- **AQI bands.**
+  - `src/alerts.py` uses the US EPA 2024 PM2.5 breakpoints. Source: EPA fact sheet "Final Updates to the Air Quality Index (AQI) for Particulate Matter", February 2024, effective 6 May 2024.
+  - The bands are verified, but the dashboard applies them to hourly forecast values (the expected category uses the mean of the 24 hourly medians, the worst case uses the highest hourly q90).
+  - The AQI is normally based on 24-hour averages, so the worst-case category is indicative only.
+- **Known issue in a planning tool.** `src/tools/scan_cities.py` double-counts hours (Kathmandu shows 106.6% estimated coverage in `docs/scan_results.csv`). It was used only to shortlist candidate cities, not for any result.
+
 ---
 
 ## What the numbers show
@@ -197,7 +246,7 @@ Full tables, including tp/fp/fn: `event_metrics_*_ens42-43-44.csv`.
 - **Uncertainty intervals:**
   - The raw 80% intervals cover 83% on held-out cities, slightly conservative but usable.
   - The conformal calibration fitted on the validation cities **does not transfer** for the headline model. It lowers held-out coverage to 70%.
-  - The dashboard currently uses the calibrated interval, so its alerts would be less conservative than intended in cities like these.
+  - The dashboard and live mode therefore show the raw interval in every mode.
 - **Limits:**
   - There are two test cities, and the results differ sharply between them.
   - Model choice rested on two validation cities. The ablation shows that their ranking does not carry over cleanly to the test cities.
@@ -210,6 +259,7 @@ Full tables, including tp/fp/fn: `event_metrics_*_ens42-43-44.csv`.
 - `calibration_*.json` and `calibration_report_*.csv`.
 - `event_metrics_*.csv`, `lead_mae_*.csv`, `per_city_*.csv`.
 - `summary_table.csv` and `.md`: all variants × groups.
+- `bootstrap_ci.csv` and `.md`: day-block bootstrap intervals (§8).
 - Figures:
   - `mae_by_horizon_{same_test,valcity,heldout}.png`
   - `per_city_mae.png`

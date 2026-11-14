@@ -567,6 +567,50 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(float(onset["q90 max"].max()), 40.0)
         self.assertTrue(any(e.value.startswith("Next 24 h: Good") for e in at.success))
 
+    def test_sample_mode_uses_cautious_rule_and_raw_band(self):
+        """Sample mode uses alerts.onset_warnings (no 'WATCH'/median rule) and never applies calibration."""
+        with mock.patch("src.evaluate.predict", negative_predict), \
+                mock.patch("src.calibrate.apply_calibration", side_effect=AssertionError("calibration applied")):
+            at = self._app().run()
+        self.assertFalse(at.exception, at.exception)
+        onset = at.table[0].value
+        now = float(onset["now (µg/m³)"].iloc[0])
+        q90 = live.clip_quantiles(negative_predict(None, None, None)[0, :, 2])
+        q50 = live.clip_quantiles(negative_predict(None, None, None)[0, :, 1])
+        expected = [w["status"] for w in onset_warnings(now, q90, load_config()["alerts"]["onset_thresholds"],
+                                                        median=q50)]
+        self.assertEqual(list(onset["onset warning"]), expected)
+        self.assertFalse(any("WATCH" in s or "balanced rule" in s for s in onset["onset warning"]))
+        text = " ".join(m.value for m in list(at.caption) + list(at.markdown))
+        self.assertIn("calibration did not transfer", text)
+        self.assertIn("raw 90th percentile", text)
+
+    def _upload(self, at):
+        """Switch to Upload CSV and upload the Bangkok demo file (read-only use of data/sample)."""
+        at.sidebar.radio[0].set_value("Upload CSV").run()
+        data = (ROOT / "data" / "sample" / "bangkok.csv").read_bytes()
+        at.sidebar.file_uploader[0].set_value(("mycity.csv", data, "text/csv"))
+        return at.run()
+
+    def test_upload_requires_coordinates(self):
+        """An uploaded CSV gets no silent 0,0: empty lat/lon, a clear warning and no forecast."""
+        at = self._upload(self._app().run())
+        self.assertFalse(at.exception, at.exception)
+        self.assertIsNone(at.sidebar.number_input(key="lat_None").value)
+        self.assertIsNone(at.sidebar.number_input(key="lon_None").value)
+        self.assertTrue(any("latitude and longitude" in w.value for w in at.warning))
+        self.assertFalse(any("Next 24 h" in e.value for e in list(at.success) + list(at.error)))
+
+    def test_upload_forecasts_after_coordinates_entered(self):
+        """Once both coordinates are entered, the uploaded CSV is forecast as usual."""
+        at = self._upload(self._app().run())
+        at.sidebar.number_input(key="lat_None").set_value(13.76)
+        at.sidebar.number_input(key="lon_None").set_value(100.50)
+        at.run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertFalse(any("latitude and longitude" in w.value for w in at.warning))
+        self.assertTrue(any("Next 24 h" in e.value for e in list(at.success) + list(at.error)))
+
     def test_live_mode_with_fake_api(self):
         """Live mode shows the pick list, forecast, notes and data quality."""
         api, p = fake_api()

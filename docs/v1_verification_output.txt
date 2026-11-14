@@ -1,0 +1,57 @@
+# v1 verification run (after the 2026-11-14 fixes)
+# date: 2026-11-14 14:53:58 +05:30
+# commit: f8757ae5ea6908929a39e763919c1c978d181468 + uncommitted fixes
+# python: Python 3.14.7
+
+=== COMMAND: py -m unittest discover -s tests ===
+............2026-11-14 14:54:07.249 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+2026-11-14 14:54:07.344 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-14 14:54:10.665 No runtime found, using MemoryCacheStorageManager
+2026-11-14 14:54:10.666 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+C:\dev\aq-forecast\src\app\dashboard.py:209: UserWarning: obj.round has no effect with datetime, timedelta, or period dtypes. Use obj.dt.round(...) instead.
+  st.dataframe(pd.DataFrame({"time (UTC)": fut, "q10": q10, "q50": q50, "q90": q90}).round(1),
+.2026-11-14 14:54:12.724 No runtime found, using MemoryCacheStorageManager
+2026-11-14 14:54:12.725 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-14 14:54:13.793 No runtime found, using MemoryCacheStorageManager
+2026-11-14 14:54:13.794 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-14 14:54:15.456 No runtime found, using MemoryCacheStorageManager
+2026-11-14 14:54:15.464 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-14 14:54:16.648 No runtime found, using MemoryCacheStorageManager
+2026-11-14 14:54:16.649 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-14 14:54:18.397 No runtime found, using MemoryCacheStorageManager
+2026-11-14 14:54:18.397 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+..............................
+----------------------------------------------------------------------
+Ran 48 tests in 19.982s
+
+OK
+    server said 503; retry 1/6 in 10s
+    server said 503; retry 2/6 in 20s
+    server said 503; retry 3/6 in 30s
+    server said 503; retry 4/6 in 40s
+    server said 503; retry 5/6 in 50s
+    server said 503; retry 6/6 in 60s
+=== exit code: 0 ===
+
+=== COMMAND: py -m src.sanity_checks ===
+usage: python.exe -m src.sanity_checks [-h] [--model {lstm,cnn}] [--seed SEED]
+                                       [--epochs EPOCHS] [--residual]
+                                       [--window-scale]
+                                       [--future {none,weather}]
+                                       [--future-noise FUTURE_NOISE]
+                                       [--drop DROP] [--demean DEMEAN]
+python.exe -m src.sanity_checks: error: --window-scale requires --residual (the scaled target is a change from last_pm)
+cities in data: ['addis_ababa', 'bangkok', 'beijing', 'canberra', 'chiang_mai', 'denver', 'dhaka', 'fairbanks', 'lahore', 'lima', 'london', 'los_angeles', 'medellin', 'nairobi', 'phoenix', 'santiago', 'seattle', 'warsaw']
+held_out: ['canberra', 'fairbanks']  val_cities: ['bangkok', 'santiago']
+
+PASS  1. no train/same_val/same_test window comes from a held_out or val city  -- train cities = ['addis_ababa', 'beijing', 'chiang_mai', 'denver', 'dhaka', 'lahore', 'lima', 'london', 'los_angeles', 'medellin', 'nairobi', 'phoenix', 'seattle', 'warsaw']
+PASS  2. scalers + pm_scale fitted without val/test/held-out data  -- input+future scaler match train-only refit; pm_scale floor = 3.0 (constant, not fitted)
+PASS  3. alignment: X ends at end_time, X_future rows = end_time+1h..+24h (30 random windows)  -- 30/30 windows match timestamps and values
+PASS  4. X_future contains no PM2.5-derived column  -- columns = ['wind_speed_10m', 'precipitation', 'wind_dir_sin', 'wind_dir_cos', 'd_relative_humidity_2m', 'd_temperature_2m', 'd_surface_pressure', 'hour_sin', 'hour_cos']; X_future unchanged when PM2.5 of beijing is altered
+PASS  5. last_pm / pm_scale use only the 72 input hours (10 windows recomputed from cleaned data)  -- 10/10 match
+PASS  6. shapes: (cnn,lstm) x residual x window-scale x future -> (B,24,3), sorted quantiles  -- 12 valid combos OK; 4 window-scale-without-residual combos correctly refused (model + CLI)
+PASS  6b. with flags off the models are identical to the old code (same seed -> same weights/outputs)  -- lstm + cnn, residual on/off: identical parameters and outputs
+PASS  7. determinism: same seed -> same first-batch loss twice  -- cnn 0.498629; lstm 0.454885 (each reproduced exactly)
+
+8/8 checks passed
+=== exit code: 0 ===

@@ -1,5 +1,8 @@
 HEADLINE MODEL DECISION
-Made 2026-11-13, BEFORE any held-out (Canberra / Fairbanks) number was displayed or read.
+Made 2026-11-13. The headline architecture was chosen by the pre-agreed rule on validation-city MAE. The ensemble
+script also computed held-out numbers in the same step, so the order cannot be proven from the files.
+On held-out data the CNN ensemble was slightly better than the LSTM (MAE 4.149 vs 4.189), so the choice did not
+favour the held-out result.
 
 Rule (fixed in the task description): the headline architecture is the one whose 3-seed ensemble
 (seeds 42, 43, 44) has the lower valcity MAE (q50, all 24 lead hours, ug/m3; validation cities

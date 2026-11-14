@@ -1,8 +1,12 @@
 """Turn forecasts into health-risk categories and plain-language advice.
 
-The bands below are the US EPA PM2.5 breakpoints (2024 revision) as I remember them.
-BEFORE you submit: check them against the official EPA (or India CPCB) page, pick ONE standard,
-and cite it in your report and slides. General guidance only, not medical advice.
+The bands below are the US EPA PM2.5 AQI breakpoints, 2024 revision. Source: US EPA fact sheet "Final Updates
+to the Air Quality Index (AQI) for Particulate Matter", February 2024, effective 6 May 2024.
+
+Caveat: the AQI is normally computed from 24-hour average concentrations. Here the bands are applied to forecast
+values: the expected category uses the mean of the 24 hourly median forecasts, but the worst-case category uses
+the single highest hourly 90th percentile, so that category is indicative only.
+General guidance only, not medical advice.
 """
 import numpy as np
 

@@ -1,8 +1,12 @@
 """F: interval calibration by conformalised quantile regression (CQR), post-hoc, no training.
 
-Problem: the nominal 80% interval (q10..q90) is too narrow on seen cities (~72-76%) and too wide on unseen
-cities (~92%). CQR fixes the width with one additive offset per lead hour, learnt from data the model was
-NOT trained on.
+Problem: the nominal 80% interval (q10..q90) may not cover 80%. For the final headline model (LSTM b, 3-seed
+ensemble) the raw coverage is 79% on seen cities (same_test), 85% on the validation cities and 83% on the held-out
+test cities (results/calibration_report_lstm_res_ws_dm-pressure-temperature-humidity.csv). An earlier model had
+~72-76% on seen and ~92% on unseen cities, which is why this tool was written. CQR adjusts the width with one
+additive offset per lead hour, learnt from data the model was NOT trained on. For the final model the
+validation-city offsets did NOT transfer (held-out coverage 83% -> 70%), so the dashboard and live mode show the
+raw band.
 
 Method (fitted ONLY on the valcity group = whole validation cities):
  1. conformity score per window and lead hour h:  E = max(q10 - y, y - q90)

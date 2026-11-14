@@ -1,4 +1,4 @@
-"""Streamlit demo: input -> preprocessing -> prediction -> calibrated band -> alert + onset warning.
+"""Streamlit demo: input -> preprocessing -> prediction -> raw 80% band -> alert + onset warning.
 
 Run from the project root:   streamlit run src/app/dashboard.py     (works fully offline with data/sample/)
 
@@ -12,6 +12,13 @@ the optional "Fetch forecast weather" button replaces them with a live Open-Mete
 "Live: type a city" mode (src/live.py): geocode a typed name, take the latest OpenAQ PM2.5 measurements and
 Open-Meteo weather, and forecast with the 3-seed ensemble of the headline model (results/headline_decision.txt).
 Needs internet and an OpenAQ key (OPENAQ_API_KEY, or paste it in the sidebar). The other modes stay offline.
+
+The same rules apply in every mode:
+- Band: the RAW q10..q90 interval. The conformal calibration fitted on the validation cities made held-out
+  coverage worse for the headline model (83% -> 70%, results/FINAL_RESULTS.md section 5), so it is not applied.
+- Onset warning: the evaluated cautious rule (alerts.onset_warnings): PM2.5 is below the threshold now and the
+  90th-percentile forecast reaches it.
+- Uploaded CSVs: latitude and longitude must be entered; they drive the solar-time and season features.
 """
 import os
 import sys
@@ -26,7 +33,6 @@ import streamlit as st
 
 from src import live
 from src.alerts import make_alert, onset_warnings
-from src.calibrate import apply_calibration, load_calibration
 from src.clean import WEATHER_COLS, clean_pm25, fill_short_gaps
 from src.evaluate import load_checkpoint, predict
 from src.features import demean_features, drop_features
@@ -76,6 +82,22 @@ def cached_weather(lat, lon):
 def cached_headline_models():
     """The three headline-model checkpoints, loaded once."""
     return live.headline_models()
+
+
+ONSET_NOTE = ("Onset warning (cautious rule, as evaluated in results/FINAL_RESULTS.md section 6): PM2.5 is still "
+              "below the threshold now and the 90th-percentile forecast reaches it within 24 h.")
+COORDS_NOTE = ("Enter the city's latitude and longitude in the sidebar. The model uses local solar time (from the "
+               "longitude) and the season (from the latitude); with missing or wrong coordinates these input features "
+               "would be wrong, so no forecast is made until both are entered.")
+
+
+def onset_table(last_pm, q50, q90):
+    """One onset table for every mode, built with alerts.onset_warnings (the evaluated cautious rule).
+    'q50 max' is shown for information only; it does not change the warning."""
+    ws = onset_warnings(last_pm, q90, cfg["alerts"]["onset_thresholds"], median=q50)
+    return pd.DataFrame([{"threshold (µg/m³)": w["threshold"], "now (µg/m³)": w["now"],
+                          "q50 max": round(float(np.max(q50)), 1), "q90 max": w["q90_max"],
+                          "onset warning": w["status"]} for w in ws])
 
 
 def live_step(label, fn, *args):
@@ -162,10 +184,8 @@ def render_live():
     (st.error if alert["expected_category"] not in ("Good", "Moderate") else st.success)(alert["message"])
     st.write(f"Expected category: **{alert['expected_category']}** | worst plausible hour: "
              f"**{alert['worst_case_category']}** (from the raw 90th percentile)")
-    ow = onset_warnings(res["last_pm"], q90, cfg["alerts"]["onset_thresholds"], median=q50)
-    st.write("Onset warning (cautious rule: still below the threshold now, 90th percentile reaches it):")
-    st.table(pd.DataFrame([{"threshold (µg/m³)": w["threshold"], "now (µg/m³)": w["now"],
-                            "q90 max (µg/m³)": w["q90_max"], "onset warning": w["status"]} for w in ow]))
+    st.write(ONSET_NOTE)
+    st.table(onset_table(res["last_pm"], q50, q90))
 
     qd, rows = res["quality"], res["fetch_info"].get("rows_per_sensor", {})
     with st.container(border=True):
@@ -220,11 +240,17 @@ else:
     st.warning("No files in data/sample/. Run `py -m src.make_samples`, or upload a CSV.")
     st.stop()
 
-lat0, lon0 = CITY_COORDS.get(city, (0.0, 0.0))
-lat = st.sidebar.number_input("Latitude", value=float(lat0), key=f"lat_{city}",
-                              help="city centre; used for local solar time and season")
-lon = st.sidebar.number_input("Longitude", value=float(lon0), key=f"lon_{city}",
-                              help="city centre; used for local solar time and season")
+# Sample files of configured cities get their coordinates from config.yaml. Anything else (uploads, unknown
+# sample names) starts EMPTY: no silent 0,0 default, because lat/lon drive the solar-time and season features.
+lat0, lon0 = CITY_COORDS.get(city, (None, None))
+lat = st.sidebar.number_input("Latitude", value=lat0, min_value=-90.0, max_value=90.0, key=f"lat_{city}",
+                              placeholder="required, e.g. 28.61",
+                              help="city centre; used for the season (southern hemisphere = shifted 6 months)")
+lon = st.sidebar.number_input("Longitude", value=lon0, min_value=-180.0, max_value=180.0, key=f"lon_{city}",
+                              placeholder="required, e.g. 77.21", help="city centre; used for local solar time")
+if lat is None or lon is None:
+    st.warning(COORDS_NOTE)
+    st.stop()
 
 raw["datetime"] = pd.to_datetime(raw.iloc[:, 0] if "datetime" not in raw else raw["datetime"])
 raw = raw.set_index("datetime").sort_index()
@@ -276,15 +302,7 @@ X = drop_features(win["X"], model.drop) if model.drop else win["X"]
 X = demean_features(X, model.demean) if model.demean else X
 pred = predict(model, X, get_device(), X_future=win["X_future"],
                last_pm=win["last_pm"], pm_scale=win["pm_scale"])
-cal = load_calibration(variant)
-if cal is not None:
-    pred = apply_calibration(pred, cal)
-    band_label = "calibrated 10th-90th percentile"
-    st.caption(f"Band calibrated with offsets from results/calibration_{variant}.json "
-               f"(fitted on validation cities {', '.join(cal['val_cities'])}, {cal['date']}; {cal['members']}).")
-else:
-    band_label = "10th-90th percentile (uncalibrated)"
-    st.caption(f"No calibration file for {variant}: run `py -m src.calibrate` to calibrate the band.")
+band_label = "raw 10th-90th percentile"
 pred = live.clip_quantiles(pred)
 lo, med, hi = pred[0, :, 0], pred[0, :, 1], pred[0, :, -1]
 future = pd.date_range(idx[-1] + pd.Timedelta(hours=1), periods=len(med), freq="h")
@@ -302,25 +320,14 @@ for thr, ls in zip(cfg["alerts"]["onset_thresholds"], ["--", "-."]):
     ax.axhline(thr, ls=ls, c="#D55E00", lw=1, label=f"{thr:g} µg/m³ threshold")
 ax.set_ylabel("PM2.5 (µg/m³)"); ax.set_ylim(bottom=0); ax.legend(loc="upper left", fontsize=8)
 st.pyplot(fig)
+st.caption(live.NOTE_INTERVAL)
 
 alert = make_alert(med, hi, cfg["alerts"]["high_threshold"])
 st.subheader("4. Alert")
 (st.error if alert["expected_category"] not in ("Good", "Moderate") else st.success)(alert["message"])
 st.write(f"Expected category: **{alert['expected_category']}** | worst plausible hour: "
-         f"**{alert['worst_case_category']}** (from the {'calibrated ' if cal else ''}90th percentile)")
+         f"**{alert['worst_case_category']}** (from the raw 90th percentile)")
 
-last = float(win["last_pm"][0])
-rows = []
-for thr in cfg["alerts"]["onset_thresholds"]:
-    if last >= thr:
-        status = "already above now (not an onset)"
-    elif med.max() >= thr:
-        status = "WARNING: median forecast reaches it (balanced rule)"
-    elif hi.max() >= thr:
-        status = "WATCH: 90th percentile reaches it (cautious rule)"
-    else:
-        status = "no onset expected"
-    rows.append({"threshold (µg/m³)": thr, "now (µg/m³)": round(last, 1), "q50 max": round(float(med.max()), 1),
-                 "q90 max": round(float(hi.max()), 1), "onset warning": status})
-st.table(pd.DataFrame(rows))
+st.write(ONSET_NOTE)
+st.table(onset_table(float(win["last_pm"][0]), med, hi))
 st.caption("General guidance only, not medical advice. AQI bands: see src/alerts.py.")

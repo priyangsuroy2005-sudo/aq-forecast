@@ -83,7 +83,7 @@ py -m pip install -r requirements.txt
 The repository ships the final checkpoints and three demo files, so the dashboard and tests work straight away:
 ```powershell
 streamlit run src/app/dashboard.py     # sidebar "Input": Sample file or Upload CSV (offline)
-py -m unittest discover -s tests -v    # 40 tests, no network (fake API responses)
+py -m unittest discover -s tests -v    # 48 tests, no network (fake API responses)
 ```
 
 ### 3. Set the OpenAQ key (needed for downloading and for live mode)
@@ -176,7 +176,10 @@ py -m src.live --check results/live_checks/<file>.json    # after the 24 h: comp
 - **Pre-registered choices:**
   - The variant ladder rule is in `src/select_final.py`, with its result in `results/selection.json`.
   - The headline architecture rule is in [results/headline_decision.txt](results/headline_decision.txt).
-  - Both were fixed before held-out numbers were looked at.
+  - The variant ladder rule reads only the validation cities (`select_final.py` never loads held-out windows).
+  - The headline architecture was chosen by the pre-agreed rule on validation-city MAE. The ensemble script
+    also computed held-out numbers in the same step, so the order cannot be proven from the files. On held-out
+    data the CNN ensemble was slightly better than the LSTM, so the choice did not favour the held-out result.
 - **No leakage:**
   - Scalers are fitted on training data only.
   - Per-window PM2.5 scaling uses only the 72 input hours.
@@ -192,8 +195,9 @@ py -m src.live --check results/live_checks/<file>.json    # after the 24 h: comp
   geocoding.
 - **ERA5 reanalysis**: Copernicus Climate Change Service (C3S), Hersbach et al. (2020), *The ERA5 global
   reanalysis*, Q. J. R. Meteorol. Soc.
-- **AQI bands**: US EPA PM2.5 breakpoints, used in `src/alerts.py`. Check them against the official EPA page
-  before relying on them.
+- **AQI bands**: US EPA 2024 PM2.5 breakpoints, used in `src/alerts.py`. Source: EPA fact sheet "Final Updates
+  to the Air Quality Index (AQI) for Particulate Matter", February 2024, effective 6 May 2024. The AQI is based on
+  24-hour averages; the dashboard applies the bands to hourly forecasts, so its categories are indicative.
 
 **Check each source's current terms of use and attribution rules before publishing results or using the data
 commercially.**
@@ -203,8 +207,11 @@ commercially.**
   wins 5% in Fairbanks. Results for other cities may differ.
 - Model choice rested on two validation cities. The single-seed ablation shows that their ranking does not carry
   over cleanly to the test cities.
-- Interval calibration fitted on the validation cities does not transfer. The sample/CSV dashboard mode still
-  applies it when a calibration file exists; live mode uses the raw band.
+- Interval calibration fitted on the validation cities does not transfer, so the dashboard shows the raw band
+  in every mode.
+- Over both test cities the day-block bootstrap interval of MAE(model) − MAE(persistence) includes zero for
+  both architectures (results/FINAL_RESULTS.md §8). See §9 there for further cautions (barely-trained seeds,
+  overlapping windows, sensors, AQI averaging).
 - Future-weather variants were trained and scored with ERA5 reanalysis as a perfect forecast, softened with
   added noise. The models barely use this input.
 - Live mode feeds Open-Meteo forecast-model weather into models trained on ERA5. It depends on OpenAQ sensors

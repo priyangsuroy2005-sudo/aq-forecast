@@ -45,6 +45,7 @@ download_pm25 + download_weather -> clean -> windows -> train -> checkpoints/*.p
 - `src/calibrate.py`: conformal calibration of the 80% interval, fitted on the validation cities.
 - `src/event_metrics.py`: onset warnings, lead-time blocks and per-city tables.
 - `src/compare_variants.py`: summary table of all variants and baselines.
+- `src/bootstrap_ci.py`: day-block bootstrap interval of MAE(model) − MAE(persistence), from the cached ensemble predictions.
 - `src/figures.py`: report figures.
 - `src/make_samples.py`: small demo CSVs in `data/sample/`.
 
@@ -52,7 +53,8 @@ download_pm25 + download_weather -> clean -> windows -> train -> checkpoints/*.p
 - `src/alerts.py`: AQI category, advice and the onset-warning rule.
 - `src/forecast_weather.py`: next-24-h weather from the Open-Meteo forecast API (future-weather models in the dashboard).
 - `src/live.py`: any city by name: geocoding, recent OpenAQ sensors, last 96 h, recent weather, the same cleaning and window code, 3-seed headline ensemble; `--save` / `--check` to score a forecast afterwards.
-- `src/app/dashboard.py`: Streamlit app with sample-file, CSV-upload and live modes.
+- `src/app/dashboard.py`: Streamlit app with sample-file, CSV-upload and live modes. Every mode shows the raw 80% band and the cautious onset rule; uploaded CSVs need latitude and longitude.
 
 ## Tests
 - `tests/test_live.py`: live mode, clipping, save/check and the dashboard (headless), using saved fake API responses in `tests/fixtures/`.
+- `tests/test_bootstrap_ci.py`: the day-block bootstrap on synthetic data.
