@@ -43,6 +43,7 @@ results/*
 !results/*.json
 !results/*.png
 !results/headline_decision.txt
+!results/headline_decision_v1_1.txt
 results/predictions/
 results/live_checks/
 

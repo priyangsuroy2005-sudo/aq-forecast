@@ -1,0 +1,43 @@
+v1.1 HEADLINE DECISION (validation cities only)
+written 2026-11-15 10:39 on branch v1.1, code commit d285de2
+rules: docs/V1_1_PROTOCOL.md (2% rule; change log 2026-11-15 amendments (a) and (b)), committed before any test-city result
+validation cities: ['bangkok', 'canberra', 'fairbanks', 'santiago'], 23173 windows; metric = MAE of q50 over 24 lead hours, pooled (ug/m3)
+NO test-city (heldout) number was computed when this file was written (heldout file never opened).
+
+persistence (forecast = last observed value), validation MAE: 4.0530
+
+STEP 8, amendment (b): tuned configuration only if its 3-seed ensemble beats the retrained baseline ensemble by >= 2%
+  cnn: baseline ensemble 4.1945 (seeds 4.2356, 4.2005, 4.2876)
+  cnn: tuned (--dropout 0.3) ensemble 4.1159 (seeds 4.1293, 4.1547, 4.2245)
+  cnn: gain 1.87% -> BASELINE configuration (cnn_res_ws_dm-pressure-temperature-humidity)
+  lstm: baseline ensemble 4.0678 (seeds 4.2120, 4.0822, 4.2268)
+  lstm: tuned (--scale-floor 1.5) ensemble 4.0142 (seeds 4.0637, 4.1384, 4.0917)
+  lstm: gain 1.32% -> BASELINE configuration (lstm_res_ws_dm-pressure-temperature-humidity)
+
+STEP 9a, headline candidates: better single architecture vs the fixed 50/50 blend of the two FINAL ensembles
+  final cnn ensemble 4.1945 | final lstm ensemble 4.0678 -> better single architecture: lstm
+  blend (blend_cnn_res_ws_dm-pressure-temperature-humidity__lstm_res_ws_dm-pressure-temperature-humidity) 4.0625 (per-seed blends 4.0902, 4.0486, 4.1794)
+  blend gain vs lstm: 0.13% (needs >= 2%) -> headline = LSTM ensemble
+  note: amendment (a) names the 'chosen' CNN/LSTM ensembles; step 8 made the baseline configurations the chosen
+  (final) ones for both architectures, so the blend is of the two final baseline ensembles.
+
+STEP 9b, shrinkage toward persistence (weights fitted on the validation cities, src/shrink.py): use only if >= 2% better
+  headline plain 4.0678 -> +shrink 3.9035: gain 4.04% -> shrinkage USED
+  weights w_h, hours 1..24: 0.43 0.52 0.60 0.62 0.59 0.60 0.60 0.60 0.60 0.60 0.59 0.59 0.60 0.61 0.63 0.64 0.66 0.66 0.67 0.68 0.70 0.70 0.70 0.70
+  caveat: this validation gain is IN-SAMPLE (the 24 weights were fitted on these same windows); the test cities are the fair check.
+  (for reference) cnn_res_ws_dm-pressure-temperature-humidity: plain 4.1945 -> +shrink 3.9940 (4.78%)
+  (for reference) blend_cnn_res_ws_dm-pressure-temperature-humidity__lstm_res_ws_dm-pressure-temperature-humidity: plain 4.0625 -> +shrink 3.9329 (3.19%)
+
+STEP 9c, interval calibration (CQR, src/calibrate.py), fitted on the validation cities only
+  headline 80% interval on validation: raw coverage 0.817 (width 13.08) -> calibrated 0.800 (width 12.88, in-sample by construction)
+  calibration offsets were fitted WITHOUT shrinkage. Display rule, fixed by the protocol (line 32) before any test
+  result: the dashboard uses the RAW band unless calibration improves 80% coverage on the test cities; that test
+  coverage is only reported and is never used to choose a model.
+
+DECISION
+  headline model: lstm_res_ws_dm-pressure-temperature-humidity  (3-seed ensemble, seeds 42 43 44) + shrinkage toward persistence
+  other final architecture: cnn_res_ws_dm-pressure-temperature-humidity
+  blend (reported, not headline): blend_cnn_res_ws_dm-pressure-temperature-humidity__lstm_res_ws_dm-pressure-temperature-humidity
+  The final configurations equal the retrained baselines, so 'final' and 'baseline' rows are the same models.
+  All of these are scored once on the test cities (almaty, chicago, houston), with and without shrinkage, raw and
+  calibrated intervals. Nothing is changed after seeing the test numbers.
