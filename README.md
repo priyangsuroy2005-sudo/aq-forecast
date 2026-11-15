@@ -1,69 +1,88 @@
-# PM2.5 24-hour probabilistic forecasting for unseen cities
+# PM2.5 24-hour probabilistic forecasting for unseen cities (v1.1)
 
 A deep-learning project (PyTorch) that reads the past 72 hours of PM2.5 and weather for a city and forecasts the
-next 24 hours as 10th / 50th / 90th percentile curves, then turns that forecast into a health-risk category and an
-early warning when pollution is about to rise above a threshold. Models are trained on 14 cities and tested on two
-whole cities they never saw (Canberra and Fairbanks). A Streamlit dashboard runs offline on demo files and can also
-forecast any city by name from the latest OpenAQ measurements.
+next 24 hours as 10th / 50th / 90th percentile curves, then turns that forecast into a US EPA air-quality band and
+an early warning when pollution is about to rise above a threshold. The models are tested on whole cities they
+never saw during training. A Streamlit dashboard runs offline on demo files and can also forecast any city by name
+from the latest OpenAQ measurements.
 
 Sustainable Development Goals: [SDG 3, Good Health and Well-being](https://sdgs.un.org/goals/goal3) (primary) and
 [SDG 13, Climate Action](https://sdgs.un.org/goals/goal13) (secondary).
 
-## Headline results
+**Versions.** This is v1.1. The first version is tag [`v1.0`](../../tree/v1.0) (14 training cities, tested on
+Canberra and Fairbanks). v1.1 follows a protocol written and committed before any v1.1 result:
+[docs/V1_1_PROTOCOL.md](docs/V1_1_PROTOCOL.md), with every later change logged at its end.
 
-Held-out test cities (Canberra + Fairbanks, 11,086 forecast windows). Errors in µg/m³ over all 24 lead hours,
-median forecast (q50). Skill = 1 − MAE_model / MAE_reference. Full tables: [results/FINAL_RESULTS.md](results/FINAL_RESULTS.md).
+## Cities and split
 
-| Forecaster | MAE | RMSE | Skill vs persistence | Skill vs same-hour-yesterday | Skill vs ridge |
-|---|---|---|---|---|---|
-| **LSTM b ensemble (headline)** | **4.189** | **13.362** | **−0.007** | **+0.179** | **+0.251** |
-| CNN b ensemble | 4.149 | 13.423 | +0.003 | +0.187 | +0.258 |
-| baseline: persistence | 4.161 | 14.141 | 0 | | |
-| baseline: same-hour-yesterday | 5.105 | 15.591 | −0.227 | | |
-| baseline: ridge (trained on training cities) | 5.590 | 13.446 | −0.343 | | |
+26 cities, hourly data 2022-01-01 to 2024-12-31 (`config.yaml`). The split is by whole city:
 
-**In plain words: on overall MAE the model ties persistence** ("the next 24 hours equal the last observed value").
-The headline LSTM is 0.7% worse, the CNN 0.3% better, and both gaps are smaller than the seed-to-seed spread.
+| role | cities | used for |
+|---|---|---|
+| training (19) | beijing, los_angeles, london, lahore, dhaka, denver, medellin, nairobi, lima, warsaw, phoenix, chiang_mai, seattle, addis_ababa, salt_lake_city, sofia, krakow, sao_paulo, hanoi | training, split by time 70 / 15 / 15 (train / early-stopping check / "same city, later time" test) |
+| validation (4) | bangkok, santiago, canberra, fairbanks | early stopping, tuning and every model choice; never trained on |
+| test (3) | **almaty, chicago, houston** | scored once, after every choice was committed; never trained on, never used for choosing |
 
-- **Where it helps:**
-  - It beats same-hour-yesterday by about 18% and ridge regression by about 25%.
-  - It makes fewer large errors (RMSE 5.5% below persistence).
-  - It is 5% better than persistence in Fairbanks, the more variable city.
-  - Onset warnings are something persistence cannot do at all. The cautious rule (q90 reaches the threshold)
-    catches 39–43% of onsets on the test cities with precision 0.46–0.57 (F1 0.42–0.49, against 0.40–0.41 for
-    same-hour-yesterday).
-- **Where it does not:**
-  - It is 14% worse than persistence in Canberra, where clean, stable air makes persistence nearly unbeatable.
-  - It loses in lead hours 1–12.
-  - More than half of the onsets are still missed.
-  - The interval calibration fitted on the validation cities did not transfer: it lowered held-out coverage of
-    the headline model's 80% interval from 83% to 70%.
+The three test cities were drawn at random (`random.Random(2027)`, from the 8 eligible new cities) before any v1.1
+model was trained; the log is [docs/draw_log_v1_1.txt](docs/draw_log_v1_1.txt).
 
-![MAE by lead hour on the held-out cities](docs/figures/mae_by_horizon_heldout.png)
+## Headline result
+
+Test cities almaty + chicago + houston, 19,623 forecast windows. Errors in µg/m³ of the median forecast (q50),
+pooled over all 24 lead hours. Skill = 1 − MAE / MAE of the reference. Interval = day-block bootstrap, 95%.
+Full tables: [results/FINAL_RESULTS_v1_1.md](results/FINAL_RESULTS_v1_1.md).
+
+| forecaster | MAE | RMSE | MAE − persistence [95% interval] | change vs persistence | skill vs yesterday | skill vs ridge | 80% interval coverage (raw) |
+|---|---|---|---|---|---|---|---|
+| **LSTM ensemble + shrinkage (pre-registered headline)** | **6.706** | **15.172** | **−1.016 [−1.098, −0.933]** | **−13.2% [−14.2, −12.1]** | **0.184** | **0.091** | **0.527** |
+| LSTM ensemble, plain (no shrinkage) | 6.506 | 14.603 | −1.217 [−1.347, −1.095] | −15.8% [−17.4, −14.2] | 0.208 | 0.119 | 0.746 |
+| CNN ensemble, plain | 6.936 | 15.751 | −0.787 [−0.916, −0.666] | −10.2% [−11.9, −8.6] | 0.156 | 0.060 | 0.726 |
+| baseline: persistence | 7.722 | 17.748 | – | – | 0.060 | −0.046 | – |
+| baseline: same hour yesterday | 8.214 | 17.804 | – | – | 0.000 | −0.113 | – |
+| baseline: ridge regression | 7.381 | 14.208 | – | – | 0.101 | 0.000 | – |
+
+"Ensemble" = the average of 3 seeds (42, 43, 44). Shrinkage pulls each forecast toward the last observed value, with
+one weight per lead hour fitted on the validation cities.
+
+**In plain words:**
+- On the three test cities every model beats persistence ("the next 24 hours equal the last observed value"),
+  in each city separately as well as pooled. The pre-registered headline is 13.2% better than persistence.
+- **Tuning gave no reliable gain, so the final models use the v1 settings.** The single-seed tuning gains
+  (CNN dropout 0.3: +2.5%; LSTM scale floor 1.5: +3.5%) shrank to +1.87% and +1.32% with 3 seeds, below the
+  pre-registered 2% margin. The 50/50 CNN + LSTM blend gained only +0.13% on validation and was not used.
+- **Shrinkage was chosen by the rule but made the test result worse.** Its +4.04% validation gain was in-sample.
+  On the test cities the plain LSTM is better (6.506 against 6.706) and its 80% band covers 0.746 of the truth
+  against 0.527 with shrinkage. The headline stays as decided, because the protocol forbids changes after the
+  test; the plain LSTM is shown next to it for this reason, and it is the model the dashboard uses.
+- Ridge regression has the lowest RMSE (14.208): the neural models win on typical hours, not on the largest errors.
+
+![MAE by lead hour on the test cities](results/mae_by_horizon_heldout.png)
+
+(The figure shows the plain ensembles; the figure tool cannot draw the shrinkage variant.)
 
 ## Project structure
 
 ```
 aq-forecast/
-├── config.yaml              cities, dates, splits, window sizes, cleaning rules, training and alert settings
+├── config.yaml              cities, split, dates, windows, cleaning, training, alert and demo-model settings
 ├── requirements.txt         pinned dependencies
 ├── .env.example             the one secret this project needs (OPENAQ_API_KEY)
 ├── src/
 │   ├── download_pm25.py     download_weather.py
 │   ├── clean.py             features.py   split.py   windows.py
-│   ├── models.py            losses.py     train.py   ckpt_name.py   select_final.py
+│   ├── models.py            losses.py     train.py   ckpt_name.py   select_tuning.py
 │   ├── evaluate.py          baselines.py  sanity_checks.py
-│   ├── posthoc.py           ensemble.py   calibrate.py   event_metrics.py   compare_variants.py   figures.py
+│   ├── posthoc.py           ensemble.py   calibrate.py   shrink.py   blend.py   event_metrics.py
+│   ├── compare_variants.py  bootstrap_ci.py   figures.py
 │   ├── alerts.py            forecast_weather.py   live.py   make_samples.py   utils.py
-│   ├── app/dashboard.py     Streamlit app
-│   └── tools/               check_data.py   scan_cities.py   draw_test_cities.py
-├── scripts/                 PowerShell training runners (phase 1 ladder, phase 2 extra seeds)
+│   ├── app/                 dashboard.py (Streamlit), band_text.py (EPA/AirNow text)
+│   └── tools/               check_data.py  scan_cities.py  draw_test_cities.py  decide_v1_1.py  write_final_v1_1.py
+├── scripts/                 PowerShell training runners (run_tuning.ps1, run_final.ps1; v1: run_phase1/2.ps1)
 ├── tests/                   unit tests + saved fake API responses (tests/fixtures/)
-├── notebooks/               exploration and results notebooks
-├── docs/                    ARCHITECTURE.md, draw_log.txt, scan_results.csv, figures/
+├── docs/                    ARCHITECTURE.md, V1_1_PROTOCOL.md, draw logs, scan_results.csv
 ├── data/sample/             small demo CSVs for the offline dashboard (raw/interim/processed are not committed)
-├── checkpoints/             final models: cnn_b and lstm_b (seeds 42, 43, 44), cnn_c and lstm_c (seed 42)
-└── results/                 result tables (.csv/.md), calibration and selection files (.json), figures (.png)
+├── checkpoints/             final models: LSTM and CNN, v1 baseline configuration, seeds 42, 43, 44
+└── results/                 FINAL_RESULTS_v1_1.md, headline_decision_v1_1.txt, tables (.csv/.md/.json), figures
 ```
 
 One line per module: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -83,15 +102,16 @@ py -m pip install -r requirements.txt
 The repository ships the final checkpoints and three demo files, so the dashboard and tests work straight away:
 ```powershell
 streamlit run src/app/dashboard.py     # sidebar "Input": Sample file or Upload CSV (offline)
-py -m unittest discover -s tests -v    # 106 tests, no network (fake API responses, synthetic data)
+py -m unittest discover -s tests -v    # no network needed (fake API responses, synthetic data)
 ```
 
 ### 3. Set the OpenAQ key (needed for downloading and for live mode)
-Get a free key at [OpenAQ](https://explore.openaq.org/register). Set it in the same PowerShell window you run the commands in:
+Get a free key at [OpenAQ](https://explore.openaq.org/register) and set it in the same PowerShell window:
 ```powershell
 $env:OPENAQ_API_KEY="your_key_here"
 ```
-The code only reads this environment variable. `.env.example` documents it; no `.env` file is loaded automatically.
+The code only reads this environment variable (the dashboard also accepts it pasted in the sidebar).
+`.env.example` documents it; no `.env` file is loaded automatically.
 
 ### 4. Download and prepare the data
 ```powershell
@@ -102,91 +122,107 @@ py -m src.clean                # data/interim/
 py -m src.windows              # data/processed/ (windows + train-only scaler)
 py -m src.sanity_checks        # leakage / alignment / shape checks: must print "9/9 checks passed"
 ```
+The test-city draw (`py -m src.tools.draw_test_cities`) has already been run once and refuses to run again;
+re-drawing would defeat its purpose.
 
-### 5. Train
-Training is not needed to use the shipped models. To retrain from scratch:
+### 5. Train (not needed to use the shipped models)
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\run_phase1.ps1 -DryRun   # show the 6 phase-1 runs
-powershell -ExecutionPolicy Bypass -File scripts\run_phase1.ps1           # cnn/lstm a, b, c with seed 42
-py -m src.select_final                                                     # pre-registered choice -> results/selection.json
-powershell -ExecutionPolicy Bypass -File scripts\run_phase2.ps1           # seeds 43 and 44 of the chosen variants
+powershell -ExecutionPolicy Bypass -File scripts\run_tuning.ps1 -DryRun   # list the 7 tuning runs per architecture
+powershell -ExecutionPolicy Bypass -File scripts\run_tuning.ps1           # one-factor-at-a-time tuning, seed 42
+py -m src.select_tuning                                                    # 2% rule on validation cities -> results/tuning_selection.json
+powershell -ExecutionPolicy Bypass -File scripts\run_final.ps1            # chosen + baseline configuration, seeds 42 43 44
 ```
-One model on its own (here lstm_b, seed 42):
+One model on its own (the final LSTM, seed 42):
 ```powershell
 py -m src.train --model lstm --residual --demean pressure,temperature,humidity --window-scale --seed 42
 ```
-**Warning:** a fresh clone has no `logs/*.done` markers, so the run scripts treat the shipped checkpoints as
-unfinished and **retrain and overwrite them**. Use `-DryRun` first.
+Only the final baseline checkpoints are shipped. A fresh clone has no `logs/*.done` markers, so the run scripts
+may **retrain and overwrite** the shipped checkpoints: use `-DryRun` first.
 
 ### 6. Evaluate
+Validation cities first (no test-city data is opened), then the decision, then the test cities:
 ```powershell
-py -m src.baselines            # results/baseline_results.csv
-py -m src.evaluate             # results/deep_results.csv (every checkpoint, every group)
-py -m src.ensemble      --model lstm --variant res_ws_dm-pressure-temperature-humidity --seeds 42 43 44
-py -m src.calibrate     --model lstm --variant res_ws_dm-pressure-temperature-humidity
-py -m src.event_metrics --model lstm --variant res_ws_dm-pressure-temperature-humidity
-py -m src.figures --variants lstm_res_ws_dm-pressure-temperature-humidity cnn_res_ws_dm-pressure-temperature-humidity
+$L = "lstm_res_ws_dm-pressure-temperature-humidity"
+$C = "cnn_res_ws_dm-pressure-temperature-humidity"
+$B = "blend_${C}__${L}"
+py -m src.baselines
+py -m src.ensemble  --model lstm --variant res_ws_dm-pressure-temperature-humidity --seeds 42 43 44 --groups valcity
+py -m src.calibrate --model lstm --variant res_ws_dm-pressure-temperature-humidity --seeds 42 43 44 --groups valcity
+py -m src.shrink    --model lstm --variant res_ws_dm-pressure-temperature-humidity --seeds 42 43 44
+py -m src.tools.decide_v1_1        # writes results/headline_decision_v1_1.txt (validation only)
+# test cities, scored once:
+py -m src.ensemble  --model lstm --variant res_ws_dm-pressure-temperature-humidity --seeds 42 43 44 --groups same_test heldout
+py -m src.event_metrics --model lstm --variant res_ws_dm-pressure-temperature-humidity --seeds 42 43 44 --shrink both
+py -m src.compare_variants --variants $L $C $B --shrink both
+py -m src.bootstrap_ci --variants $L $C $B --shrink both
+py -m src.figures --variants $L $C $B
+py -m src.tools.write_final_v1_1   # writes results/FINAL_RESULTS_v1_1.md
 ```
-Replace `lstm` by `cnn` for the other architecture. The summary table was built with:
-```powershell
-py -m src.compare_variants --variants lstm_res_ws_dm-pressure-temperature-humidity cnn_res_ws_dm-pressure-temperature-humidity cnn_res_dm-pressure-temperature-humidity "cnn_res_ws_dm-pressure-temperature-humidity@42" cnn_res_ws_fut_dm-pressure-temperature-humidity lstm_res_dm-pressure-temperature-humidity "lstm_res_ws_dm-pressure-temperature-humidity@42" lstm_res_ws_fut_dm-pressure-temperature-humidity
-```
-The `a` checkpoints (`cnn_res_dm-…`, `lstm_res_dm-…`) are not shipped, so that command and `src.select_final`
-need phase 1 to be run first. Everything else above works with the shipped checkpoints once `data/processed/`
-exists.
+Replace `lstm` by `cnn` (or `blend` with `--variant $B`) for the other models. Every post-hoc tool takes
+`--groups`, so validation numbers can be produced without touching the test cities.
 
-### 7. Dashboard
+## Dashboard
+
 ```powershell
 streamlit run src/app/dashboard.py
 ```
-- **Sample file / Upload CSV:** offline. The CSV needs hourly columns `datetime, pm25, temperature_2m,
-  relative_humidity_2m, wind_speed_10m, wind_direction_10m, surface_pressure, precipitation`.
-- **Live: type a city:** needs internet and the key (from `$env:OPENAQ_API_KEY` or pasted in the sidebar).
+For live mode, set the key first in the same window: `$env:OPENAQ_API_KEY="your_key_here"`.
 
-### 8. Live city mode (command line)
+Choose the mode in the sidebar under "Input":
+- **Sample file** (offline): demo CSVs from `data/sample/`.
+- **Upload CSV** (offline): hourly columns `datetime, pm25, temperature_2m, relative_humidity_2m,
+  wind_speed_10m, wind_direction_10m, surface_pressure, precipitation`; it also asks for the latitude and longitude.
+- **Live: type a city**: needs internet and `OPENAQ_API_KEY`. Uses the latest OpenAQ PM2.5 sensors within 25 km
+  and Open-Meteo weather. It refuses, with a clear message, when the newest reading is older than 6 h or the
+  72-hour window has gaps that cannot be filled.
+
+Every mode uses the plain 3-seed LSTM ensemble with the raw 80% band (`config.yaml` `demo`, checked against
+`results/headline_decision_v1_1.txt`), not the shrinkage headline; see the protocol change log for why. The page
+shows the EPA band of the forecast peak, the hourly chart over the band colours, who is affected, what to do
+(quoted EPA/AirNow text), how confident the forecast is, and data sources. Quantiles are clipped at 0 µg/m³.
+
+Live mode from the command line:
 ```powershell
 py -m src.live Toronto                     # several matches: list printed, first used; --pick 2 for another
 py -m src.live --lat 30.04 --lon 31.24     # or coordinates
 py -m src.live Jakarta --save              # also save to results/live_checks/<city>_<time>.json
 py -m src.live --check results/live_checks/<file>.json    # after the 24 h: compare with what was measured
 ```
-- Live mode uses the 3-seed headline ensemble with the raw 80% band. Calibration is not applied because it did
-  not transfer to unseen cities.
-- Quantiles are clipped at 0 µg/m³.
-- It refuses, with a clear message, when the newest reading is older than 6 h or the 72-hour window has gaps
-  that cannot be filled.
-- Live cities are not formally evaluated; only Canberra and Fairbanks are.
 
 ## Reproducibility
-- **Seeds:**
-  - `seed: 42` in `config.yaml` for phase 1.
-  - The final models add seeds 43 and 44; ensembles average the three.
-  - Results were produced on CPU.
-- **Leave-city-out:**
-  - Training cities are split by time (70% train / 15% validation / 15% same-city test), never at random.
-  - Validation cities (Bangkok, Santiago) are never trained on; early stopping and model choice use them only.
-  - Test cities (Canberra, Fairbanks) are never used for any choice. `load_config` refuses a city that is in
-    both lists.
-- **Seeded test-city draw:**
-  - The two test cities were drawn by `src/tools/draw_test_cities.py` with
-    `random.Random(2026).sample(pool, 2)`.
-  - The pool was every new city with at least 17,000 hourly PM2.5 rows.
-  - The draw ran before any model result was seen. The log is kept as evidence in
-    [docs/draw_log.txt](docs/draw_log.txt).
-- **Pre-registered choices:**
-  - The variant ladder rule is in `src/select_final.py`, with its result in `results/selection.json` (v1.0: in tag `v1.0` and `archive_v1_0/`).
-  - The headline architecture rule is in `results/headline_decision.txt` (v1.0: in tag `v1.0` and `archive_v1_0/`; v1.1: [results/headline_decision_v1_1.txt](results/headline_decision_v1_1.txt)).
-  - The variant ladder rule reads only the validation cities (`select_final.py` never loads held-out windows).
-  - The headline architecture was chosen by the pre-agreed rule on validation-city MAE. The ensemble script
-    also computed held-out numbers in the same step, so the order cannot be proven from the files. On held-out
-    data the CNN ensemble was slightly better than the LSTM, so the choice did not favour the held-out result.
-- **No leakage:**
-  - Scalers are fitted on training data only.
-  - Per-window PM2.5 scaling uses only the 72 input hours.
-  - `py -m src.sanity_checks` verifies this.
-- **Data:**
-  - Raw data are not in the repository.
-  - OpenAQ and Open-Meteo data can be revised, so a fresh download may differ slightly from the one used here.
+- **Rules first:** the protocol (commit d8fd0a6), the blend and decision amendments (commit d285de2) and the
+  headline decision (`results/headline_decision_v1_1.txt`, commit 51d12be) were all committed before any
+  test-city number existed. The test cities were then scored once (commit 254a993) and nothing was changed after.
+- **Leave-city-out:** training cities are split by time, never at random; validation and test cities are never
+  trained on; `load_config` refuses a city listed as both a validation and a test city.
+- **No leakage:** scalers are fitted on training data only; per-window scaling uses only the 72 input hours;
+  `py -m src.sanity_checks` verifies this.
+- **Seeds:** 42, 43, 44, ensembles average the three; results were produced on CPU.
+- **Data:** raw data are not in the repository. OpenAQ and Open-Meteo data can be revised, so a fresh download may
+  differ slightly.
+
+## Limitations
+- **Three test cities**, one of them (almaty) with much higher pollution: its MAE is 13–15 µg/m³ against 3–4 in
+  chicago and houston, so it dominates the pooled numbers, and every model forecasts too low there. A different
+  draw could give a different picture.
+- **On the validation cities the plain models only tie persistence** (plain LSTM +0.015 µg/m³, interval
+  [−0.078, +0.108]). The gain on the test cities is not uniform across unseen cities.
+- **Shrinkage was selected on an in-sample gain** and hurt on the test cities; it stays in the headline because
+  the protocol forbids changing it afterwards.
+- **The 80% intervals under-cover on new cities** (0.527 to 0.746 raw on the test cities), and calibration fitted
+  on the validation cities did not transfer, so the dashboard shows the raw band.
+- **Onset warnings are no better than "same hour yesterday" for the headline:** cautious-rule F1 0.575 at
+  35.5 µg/m³ and 0.521 at 55.5 µg/m³, against 0.620 and 0.578. The plain LSTM ties yesterday at 35.5 (0.618) and
+  beats it at 55.5 (0.629).
+- **The bootstrap intervals are too narrow, not too wide:** neighbouring days overlap through the 72-hour input,
+  and the choice of cities is not covered.
+- **The validation cities include canberra and fairbanks**, whose v1.0 test results were already known.
+- **Not comparable with v1.0:** the test and training cities differ, so the change from v1.0 cannot be credited
+  to v1.1; no tuned setting was adopted.
+- **Data:** OpenAQ ground sensors (up to four averaged within 25 km), gaps of up to 3 h interpolated, ERA5
+  reanalysis weather for the past only. Live mode depends on sensors reporting within 6 h. EPA bands are defined
+  for 24-hour averages and are applied here to hourly forecasts, so the categories are indicative.
+- General guidance only, not medical advice.
 
 ## Data sources and credits
 - **[OpenAQ](https://openaq.org)**: PM2.5 measurements (API v3). OpenAQ aggregates data from many providers, each
@@ -195,34 +231,17 @@ py -m src.live --check results/live_checks/<file>.json    # after the 24 h: comp
   geocoding.
 - **ERA5 reanalysis**: Copernicus Climate Change Service (C3S), Hersbach et al. (2020), *The ERA5 global
   reanalysis*, Q. J. R. Meteorol. Soc.
-- **AQI bands**: US EPA 2024 PM2.5 breakpoints, used in `src/alerts.py`. Source: EPA fact sheet "Final Updates
-  to the Air Quality Index (AQI) for Particulate Matter", February 2024, effective 6 May 2024. The AQI is based on
-  24-hour averages; the dashboard applies the bands to hourly forecasts, so its categories are indicative.
+- **AQI bands and health text**: US EPA 2024 PM2.5 breakpoints ("Final Updates to the Air Quality Index (AQI) for
+  Particulate Matter", February 2024) in `src/alerts.py`; EPA/AirNow band meanings and advice, quoted in
+  `src/app/band_text.py` with their source links.
 
 **Check each source's current terms of use and attribution rules before publishing results or using the data
 commercially.**
 
-## Limitations
-- Only two test cities, and they behave very differently: the model loses 14% to persistence in Canberra and
-  wins 5% in Fairbanks. Results for other cities may differ.
-- Model choice rested on two validation cities. The single-seed ablation shows that their ranking does not carry
-  over cleanly to the test cities.
-- Interval calibration fitted on the validation cities does not transfer, so the dashboard shows the raw band
-  in every mode.
-- Over both test cities the day-block bootstrap interval of MAE(model) − MAE(persistence) includes zero for
-  both architectures (results/FINAL_RESULTS.md §8). See §9 there for further cautions (barely-trained seeds,
-  overlapping windows, sensors, AQI averaging).
-- Future-weather variants were trained and scored with ERA5 reanalysis as a perfect forecast, softened with
-  added noise. The models barely use this input.
-- Live mode feeds Open-Meteo forecast-model weather into models trained on ERA5. It depends on OpenAQ sensors
-  reporting within the last 6 hours.
-- General guidance only, not medical advice.
-
 ## Roadmap (v2)
-- **Boundary-layer height** (ERA5) as an input. Shallow mixing layers trap pollution and are a major driver of
-  PM2.5 episodes.
-- **Wildfire smoke:** satellite fire detections and smoke forecasts, to anticipate events like those in Fairbanks.
-- **Imagery:** satellite aerosol optical depth to add spatial context beyond the nearest sensors.
+- **Boundary-layer height** (ERA5) as an input: shallow mixing layers trap pollution.
+- **Wildfire smoke:** satellite fire detections and smoke forecasts.
+- **Imagery:** satellite aerosol optical depth for spatial context beyond the nearest sensors.
 - More test cities and more seeds, so that differences of a few percent can be judged properly.
 
 ## AI assistance
