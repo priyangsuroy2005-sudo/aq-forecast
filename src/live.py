@@ -7,11 +7,17 @@ Steps (one function each, so each can fail with its own clear message and be tes
   4. fetch_recent_weather(lat, lon)   Open-Meteo forecast API, past_days=4 (the PAST weather of the input window)
   5. build_window(...)                the SAME cleaning (src/clean.py) and feature/scaling code (src/windows.py)
                                       as training, for the last 72 complete hours; refuses if data are too old/gappy
-  6. predict_city(...)                3-seed ensemble of the headline model (results/headline_decision.txt)
+  6. predict_city(...)                3-seed ensemble of the DEMO model (demo_model_spec)
 
-Why the band is NOT calibrated here: the conformal offsets in results/calibration_*.json were fitted on the two
-validation cities and made held-out coverage worse (83% -> 70% for the headline LSTM, see
-results/FINAL_RESULTS.md). For a city nobody has evaluated, the raw q10..q90 band is the more honest choice.
+Which model (v1.1): results/headline_decision_v1_1.txt names the pre-registered headline, the baseline LSTM
+3-seed ensemble PLUS shrinkage toward persistence. The demo (dashboard + live mode) shows the same ensemble WITHOUT
+shrinkage: config.yaml "demo" names it, and demo_model_spec() checks that it is the decision file's headline
+variant (docs/V1_1_PROTOCOL.md change log 2026-11-15: its raw 80% band covered 75% on the test cities against 53%
+with shrinkage). No result file is changed by this choice.
+
+Why the band is NOT calibrated here: the conformal offsets in results/calibration_*.json were fitted on the
+validation cities and did not improve coverage on the test cities (results/FINAL_RESULTS_v1_1.md). For a city
+nobody has evaluated, the raw q10..q90 band is the more honest choice.
 
 Why only past weather is needed: the final models (cnn_b / lstm_b) were trained without the future-weather
 block. Their input is the past 72 h of PM2.5 + weather + time features only.
@@ -50,7 +56,8 @@ MAX_SENSORS = 4
 MAX_AGE_HOURS = 6
 HISTORY_HOURS = 96
 TIMEOUT = 15
-DECISION_FILE = RESULTS / "headline_decision.txt"
+DECISION_FILE = RESULTS / "headline_decision_v1_1.txt"
+FINAL_RESULTS_FILE = RESULTS / "FINAL_RESULTS_v1_1.md"
 LIVE_CHECKS = RESULTS / "live_checks"
 MIN_CHECK_HOURS = 18
 ISO = "%Y-%m-%dT%H:%M:%SZ"
@@ -60,6 +67,8 @@ NOTE_UNSEEN = ("Unseen city, not formally evaluated; the evaluated unseen (test)
                + ", ".join(c.replace("_", " ").title() for c in (load_config().get("held_out") or [])) + ".")
 NOTE_INTERVAL = "Interval is the raw model band (80% nominal); calibration did not transfer to unseen test cities."
 NOTE_WEATHER = "weather = Open-Meteo forecast model; training used ERA5"
+NOTE_MODEL = ("This page shows the plain 3-seed LSTM ensemble; the pre-registered headline in the report adds "
+              "shrinkage toward persistence.")
 CSV_HINT = ("You can still get a forecast with the 'Upload CSV' mode, using your own hourly data "
             "(columns datetime, pm25, " + ", ".join(WEATHER_COLS) + ").")
 
@@ -305,18 +314,69 @@ def build_window(pm, wx, model, cfg=None, lat=0.0, lon=0.0, now=None):
 _MODELS = {}
 
 
-def headline_models():
-    """The 3 seed checkpoints of the headline variant named in results/headline_decision.txt (loaded once)."""
+HEADLINE_RE = re.compile(r"headline model:\s+([\w.-]+)\s+\(3-seed ensemble, seeds ([\d ]+)\)(.*)")
+
+
+def demo_model_spec(cfg=None, decision_file=None):
+    """(variant, seeds) of the model the dashboard and live mode show.
+
+    Reads the pre-registered headline from results/headline_decision_v1_1.txt. If that headline has no
+    post-processing (no shrinkage), it is used as it is. Otherwise the decision file does not name an unshrunk
+    model, so config.yaml "demo" names it; it must be the decision file's headline variant (same checkpoints,
+    without the shrinkage step), otherwise this refuses instead of silently showing another model."""
+    cfg = cfg or load_config()
+    path = Path(decision_file) if decision_file else DECISION_FILE
+    if not path.exists():
+        raise LiveError(f"{path} not found: the v1.1 headline decision has not been written.")
+    m = HEADLINE_RE.search(path.read_text(encoding="utf-8"))
+    if not m:
+        raise LiveError(f"Could not read the headline model from {path}.")
+    variant, seeds, rest = m.group(1), [int(s) for s in m.group(2).split()], m.group(3)
+    if "shrink" not in rest:
+        return variant, seeds
+    demo = cfg.get("demo") or {}
+    if not demo.get("variant"):
+        raise LiveError(f"The headline in {path.name} adds shrinkage; set config.yaml demo.variant to the unshrunk "
+                        "ensemble the dashboard should show.")
+    if demo["variant"] != variant or demo.get("shrink"):
+        raise LiveError(f"config.yaml demo ({demo['variant']}, shrink={demo.get('shrink')}) is not the unshrunk "
+                        f"headline ensemble {variant} named in {path.name}.")
+    return demo["variant"], [int(s) for s in demo.get("seeds", seeds)]
+
+
+def raw_coverage_on_test_cities(path=None, model_label="LSTM"):
+    """Raw 80% band coverage of the plain model on the test cities, as a fraction, read from the test table of
+    results/FINAL_RESULTS_v1_1.md (row `model_label`, column '80% cov raw'). None if the file or number is missing,
+    so the page never shows a number that is not in the report."""
+    path = Path(path) if path else FINAL_RESULTS_FILE
+    if not path.exists():
+        return None
+    text = path.read_text(encoding="utf-8")
+    sec = re.search(r"^## 2\. Test cities.*?(?=^## 3\.)", text, re.S | re.M)
+    if not sec:
+        return None
+    header = None
+    for line in sec.group(0).splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else None
+        if not cells:
+            continue
+        if header is None and "80% cov raw" in cells:
+            header = cells
+        elif header and cells[0] == model_label:
+            try:
+                return float(cells[header.index("80% cov raw")])
+            except (ValueError, IndexError):
+                return None
+    return None
+
+
+def demo_models():
+    """The 3 seed checkpoints of the demo model (demo_model_spec), loaded once."""
     if "hm" in _MODELS:
         return _MODELS["hm"]
     import torch
     from src.evaluate import load_checkpoint
-    if not DECISION_FILE.exists():
-        raise LiveError(f"{DECISION_FILE} not found: run the final evaluation first.")
-    m = re.search(r"DECISION: headline = \S+ ensemble \(([\w-]+), seeds ([\d, ]+)\)", DECISION_FILE.read_text())
-    if not m:
-        raise LiveError(f"Could not read the headline model from {DECISION_FILE}.")
-    variant, seeds = m.group(1), [int(s) for s in m.group(2).split(",")]
+    variant, seeds = demo_model_spec()
     paths = [CHECKPOINTS / f"{variant}_s{s}.pt" for s in seeds]
     missing = [p.name for p in paths if not p.exists()]
     if missing:
@@ -328,6 +388,21 @@ def headline_models():
     return _MODELS["hm"]
 
 
+headline_models = demo_models   # old name, kept for callers written before v1.1
+
+
+def ensemble_forecast(models, window_fn):
+    """Seed-ensemble forecast: window_fn(model) -> dict with X, last_pm, pm_scale (each model may use its own scaler
+    and floor). Returns (q (24, 3) seed-averaged, sorted, clipped at 0; q_seeds (S, 24, 3); last window)."""
+    import torch
+    from src.evaluate import predict
+    qs, w = [], None
+    for model in models:
+        w = window_fn(model)
+        qs.append(predict(model, w["X"], torch.device("cpu"), last_pm=w["last_pm"], pm_scale=w["pm_scale"])[0])
+    return clip_quantiles(np.sort(np.mean(qs, axis=0), axis=-1)), np.stack(qs), w
+
+
 def clip_quantiles(q):
     """PM2.5 cannot be negative: clip every quantile at 0 ug/m3. Applied before display, the alert level and the
     onset rule. Clipping is monotone, so sorted quantiles stay sorted (q10 <= q50 <= q90)."""
@@ -336,25 +411,19 @@ def clip_quantiles(q):
 
 def forecast_from_data(pm, wx, lat, lon, place=None, sensors=None, fetch_info=None, now=None):
     """Steps 5 + 6 on already-fetched data (no network): ensemble forecast + metadata."""
-    import torch
-    from src.evaluate import predict
     cfg = load_config()
-    hm = headline_models()
-    qs, w = [], None
-    for model in hm["models"]:
-        w = build_window(pm, wx, model, cfg, lat, lon, now)
-        qs.append(predict(model, w["X"], torch.device("cpu"), last_pm=w["last_pm"], pm_scale=w["pm_scale"])[0])
-    q = clip_quantiles(np.sort(np.mean(qs, axis=0), axis=-1))
+    hm = demo_models()
+    q, q_seeds, w = ensemble_forecast(hm["models"], lambda model: build_window(pm, wx, model, cfg, lat, lon, now))
     t_last = w["quality"]["last_reading_utc"]
     return {"place": place or {"label": f"{lat:.3f}, {lon:.3f}", "lat": lat, "lon": lon},
             "times_utc": pd.date_range(t_last + pd.Timedelta(hours=1), periods=len(q), freq="h"),
             "q10": q[:, 0], "q50": q[:, 1], "q90": q[:, -1],
-            "q_seeds": np.stack(qs),
+            "q_seeds": q_seeds,
             "past_pm": w["past_pm"], "interpolated": w["interpolated"], "last_pm": float(w["last_pm"][0]),
             "quality": w["quality"], "sensors": sensors or [], "fetch_info": fetch_info or {},
             "model": f"{hm['variant']} (ensemble of seeds {','.join(map(str, hm['seeds']))})",
             "band": "raw q10-q90 (uncalibrated)",
-            "notes": [NOTE_UNSEEN, NOTE_INTERVAL, NOTE_WEATHER]}
+            "notes": [NOTE_UNSEEN, NOTE_INTERVAL, NOTE_WEATHER, NOTE_MODEL]}
 
 
 def predict_city(name=None, lat=None, lon=None, pick=None, key=None, now=None):

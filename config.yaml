@@ -79,3 +79,12 @@ alerts:
   # and "Unhealthy" (55.5). Used by src/event_metrics.py, compare_variants.py and the dashboard.
   onset_thresholds: [35.5, 55.5]
   calibration_level: 0.8  # target coverage of the q10..q90 interval after conformal calibration
+# Model used by the demo dashboard and live mode (presentation only; docs/V1_1_PROTOCOL.md change log 2026-11-15,
+# deployment note). results/headline_decision_v1_1.txt names the pre-registered headline = this ensemble PLUS
+# shrinkage toward persistence; the demo shows it WITHOUT shrinkage and with the raw 80% band, because that band
+# covered 75% on the test cities against 53% with shrinkage. src/live.py checks this variant against the decision file.
+demo:
+  variant: lstm_res_ws_dm-pressure-temperature-humidity
+  seeds: [42, 43, 44]
+  shrink: false
+  band: raw

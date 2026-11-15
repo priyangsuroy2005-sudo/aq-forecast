@@ -531,6 +531,111 @@ class TestOnset(unittest.TestCase):
         self.assertFalse(onset_warnings(10.0, [20], [35.5])[0]["warning"])
 
 
+class TestDemoModel(unittest.TestCase):
+    """The dashboard/live model is read from results/headline_decision_v1_1.txt + config.yaml demo."""
+    def test_reads_v1_1_decision_and_demo_entry(self):
+        self.assertEqual(live.DECISION_FILE.name, "headline_decision_v1_1.txt")
+        variant, seeds = live.demo_model_spec()
+        text = live.DECISION_FILE.read_text(encoding="utf-8")
+        self.assertIn(f"headline model: {variant}  (3-seed ensemble, seeds 42 43 44) + shrinkage", text)
+        self.assertEqual((variant, seeds), ("lstm_res_ws_dm-pressure-temperature-humidity", [42, 43, 44]))
+        self.assertFalse(load_config()["demo"]["shrink"])
+
+    def test_refuses_a_demo_model_that_is_not_the_headline_variant(self):
+        cfg = {**load_config(), "demo": {"variant": "cnn_res_ws_dm-pressure-temperature-humidity", "seeds": [42]}}
+        with self.assertRaisesRegex(live.LiveError, "not the unshrunk headline"):
+            live.demo_model_spec(cfg)
+        with self.assertRaisesRegex(live.LiveError, "demo.variant"):
+            live.demo_model_spec({**cfg, "demo": {}})
+
+    def test_headline_without_shrinkage_is_used_directly(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "decision.txt"
+            f.write_text("  headline model: lstm_x  (3-seed ensemble, seeds 1 2 3)\n", encoding="utf-8")
+            self.assertEqual(live.demo_model_spec({"demo": {}}, f), ("lstm_x", [1, 2, 3]))
+        with self.assertRaisesRegex(live.LiveError, "not found"):
+            live.demo_model_spec(decision_file=Path(d) / "missing.txt")
+
+    def test_coverage_is_read_from_the_report_not_typed(self):
+        cov = live.raw_coverage_on_test_cities()
+        self.assertIsNotNone(cov, "results/FINAL_RESULTS_v1_1.md has no raw coverage for the LSTM row")
+        self.assertIn(f"| LSTM | ", live.FINAL_RESULTS_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(round(100 * cov), 75)
+        self.assertIsNone(live.raw_coverage_on_test_cities(ROOT / "does_not_exist.md"))
+
+
+EXPECTED_MEANING = {
+    "Good": "Air quality is satisfactory, and air pollution poses little or no risk.",
+    "Moderate": "...there may be a risk for some people, particularly those who are unusually sensitive to air "
+                "pollution.",
+    "Unhealthy for Sensitive Groups": "Members of sensitive groups may experience health effects. The general public "
+                                      "is less likely to be affected.",
+    "Unhealthy": "...members of sensitive groups may experience more serious health effects.",
+    "Very Unhealthy": "Health alert: The risk of health effects is increased for everyone.",
+    "Hazardous": "Health warning of emergency conditions: everyone is more likely to be affected.",
+}
+EXPECTED_ADVICE = {
+    "Good": [(None, ["It's a great day to be active outside."])],
+    "Moderate": [("Unusually sensitive people", ["Consider making outdoor activities shorter and less intense."]),
+                 ("Everyone else", ["It's a good day to be active outside."])],
+    "Unhealthy for Sensitive Groups": [
+        ("Sensitive groups", ["Make outdoor activities shorter and less intense.",
+                              "It's OK to be active outdoors, but take more breaks."]),
+        ("People with asthma", ["Follow your asthma action plan and keep quick relief medicine handy."]),
+        ("People with heart disease", ["Symptoms such as palpitations, shortness of breath, or unusual fatigue may "
+                                       "indicate a serious problem."])],
+    "Unhealthy": [("Sensitive groups", ["Avoid long or intense outdoor activities.",
+                                        "Consider rescheduling or moving activities indoors."]),
+                  ("Everyone else", ["Reduce long or intense activities.",
+                                     "Take more breaks during outdoor activities."])],
+    "Very Unhealthy": [("Sensitive groups", ["Avoid all physical activity outdoors.",
+                                             "Reschedule to a time when air quality is better or move activities "
+                                             "indoors."]),
+                       ("Everyone else", ["Avoid long or intense activities.",
+                                          "Consider rescheduling or moving activities indoors."])],
+    "Hazardous": [("Everyone", ["Avoid all physical activity outdoors."]),
+                  ("Sensitive groups", ["Remain indoors and keep activity levels low.",
+                                        "Follow tips for keeping particle levels low indoors."])],
+}
+EXPECTED_SENSITIVE = "Sensitive groups include people with heart or lung disease, older adults, children and teenagers"
+
+
+class TestBandText(unittest.TestCase):
+    """src/app/band_text.py: one entry per EPA band, exact quoted text, band choice identical to src/alerts.py."""
+    def test_an_entry_for_every_band(self):
+        from src.alerts import BANDS
+        from src.app.band_text import BAND_STYLE, BAND_TEXT, band_key
+        self.assertEqual([band_key(cat) for _, cat, _ in BANDS], list(BAND_TEXT))
+        self.assertEqual(set(BAND_STYLE), set(BAND_TEXT))
+
+    def test_every_string_is_the_exact_quoted_text(self):
+        from src.app.band_text import BAND_TEXT, SOURCES
+        self.assertEqual(set(BAND_TEXT), set(EXPECTED_MEANING))
+        for band, entry in BAND_TEXT.items():
+            self.assertEqual(set(entry), {"meaning", "advice", "sensitive_groups"}, band)
+            self.assertEqual(entry["meaning"], EXPECTED_MEANING[band], band)
+            self.assertEqual([(w, list(s)) for w, s in entry["advice"]], EXPECTED_ADVICE[band], band)
+            self.assertEqual(entry["sensitive_groups"], EXPECTED_SENSITIVE, band)
+        self.assertEqual([u for _, u in SOURCES], [
+            "https://www.airnow.gov/aqi/aqi-basics/",
+            "https://www.airnow.gov/sites/default/files/2023-03/air-quality-guide-for-particle-pollution_0.pdf",
+            "https://www.epa.gov/system/files/documents/2024-02/pm-naaqs-air-quality-index-fact-sheet.pdf"])
+
+    def test_band_for_a_peak_value_matches_alerts(self):
+        from src.alerts import BANDS, categorize
+        from src.app.band_text import band_of
+        self.assertEqual([lim for lim, _, _ in BANDS][:-1], [9.0, 35.4, 55.4, 125.4, 225.4])   # limits unchanged
+        expected = {0.0: "Good", 9.0: "Good", 9.05: "Moderate", 35.4: "Moderate", 35.5: "Unhealthy for Sensitive "
+                    "Groups", 55.4: "Unhealthy for Sensitive Groups", 55.5: "Unhealthy", 125.4: "Unhealthy",
+                    125.5: "Very Unhealthy", 225.4: "Very Unhealthy", 225.5: "Hazardous", 900.0: "Hazardous"}
+        for v, band in expected.items():
+            self.assertEqual(band_of(v), band, v)
+            self.assertEqual(band_of(v).lower(), categorize(v)[0].lower(), v)
+        for v in np.random.default_rng(0).uniform(0, 400, 500):
+            self.assertEqual(band_of(v).lower(), categorize(v)[0].lower())
+
+
 class TestDashboard(unittest.TestCase):
     """Runs src/app/dashboard.py headless with Streamlit's AppTest (still no network)."""
 
@@ -543,29 +648,88 @@ class TestDashboard(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
         return AppTest.from_file(str(ROOT / "src" / "app" / "dashboard.py"), default_timeout=120)
 
+    @staticmethod
+    def _text(at):
+        return " ".join(m.value for m in list(at.markdown) + list(at.caption) + list(at.info) + list(at.warning))
+
     def test_sample_mode_still_works_offline(self):
-        """Sample mode works offline, also with the headline checkpoint."""
+        """Sample mode works offline for every sample city, with the demo ensemble and all six sections."""
         _, p = fake_api(**{"http": requests.exceptions.ConnectionError("offline")})
         with p:
             at = self._app().run()
         self.assertFalse(at.exception, at.exception)
-        self.assertTrue(any("Next 24 h" in e.value for e in list(at.success) + list(at.error)))
-        headline = next(p for p in at.sidebar.selectbox[0].options if p.startswith("lstm_res_ws_dm"))
-        at.sidebar.selectbox[0].set_value(headline)
+        self.assertIn("Forecast peak band:", self._text(at))
+        cities = at.sidebar.selectbox[0].options
+        self.assertGreaterEqual(len(cities), 2)
+        at.sidebar.selectbox[0].set_value(cities[-1])
         with p:
             at.run()
         self.assertFalse(at.exception, at.exception)
-        self.assertTrue(any("Next 24 h" in e.value for e in list(at.success) + list(at.error)))
+        self.assertIn("Forecast peak band:", self._text(at))
+        self.assertEqual([s.value for s in at.subheader], ["1. Next 24 hours", "2. Hour by hour"])
+        self.assertEqual([e.label for e in at.expander], ["3. Who is affected", "4. What to do",
+                                                          "5. How confident is this", "6. About this forecast"])
+        self.assertEqual([t.label for t in at.toggle], ["Compare with persistence"])
+        at.toggle[0].set_value(True)
+        with p:
+            at.run()
+        self.assertFalse(at.exception, at.exception)
 
     def test_sample_mode_clips_at_zero(self):
-        """Sample mode clips negative forecasts at 0."""
+        """Sample mode clips negative forecasts at 0 (headline band from the clipped median)."""
         with mock.patch("src.evaluate.predict", negative_predict):
             at = self._app().run()
         self.assertFalse(at.exception, at.exception)
         onset = at.table[0].value
         self.assertGreaterEqual(float(onset["q50 max"].min()), 0.0)
         self.assertEqual(float(onset["q90 max"].max()), 40.0)
-        self.assertTrue(any(e.value.startswith("Next 24 h: Good") for e in at.success))
+        self.assertIn("Forecast peak band: **Good**", self._text(at))
+
+    def test_headline_band_is_the_band_of_the_peak_median(self):
+        """The card shows the alerts.py band of max(q50), as text, with the quoted meaning and advice."""
+        from src.alerts import categorize
+        from src.app.band_text import BAND_TEXT, band_key
+
+        def peaky(model, X, device, **kw):
+            q50 = np.full(24, 20.0)
+            q50[9] = 60.0                                   # peak 60 ug/m3 at hour +10 -> Unhealthy
+            return np.stack([q50 * 0.8, q50, q50 * 1.3], -1)[None].astype("float32")
+        with mock.patch("src.evaluate.predict", peaky):
+            at = self._app().run()
+        self.assertFalse(at.exception, at.exception)
+        band = band_key(categorize(60.0)[0])
+        self.assertEqual(band, "Unhealthy")
+        text = self._text(at)
+        self.assertIn(f"Forecast peak band: **{band}**", text)
+        self.assertIn("peak 60.0", text)
+        self.assertIn("at hour +10", text)
+        self.assertIn(BAND_TEXT[band]["meaning"], text)
+        self.assertIn(BAND_TEXT[band]["sensitive_groups"], text)
+        for _, sentences in BAND_TEXT[band]["advice"]:
+            for s in sentences:
+                self.assertIn(s, text)
+        self.assertTrue(any("Onset warning at 55.5" in w.value for w in at.warning))
+
+    def test_notes_and_coverage_from_the_report(self):
+        """Section 5 coverage note (number read from FINAL_RESULTS_v1_1.md) and the section 6 notes."""
+        at = self._app().run()
+        self.assertFalse(at.exception, at.exception)
+        text = self._text(at)
+        cov = live.raw_coverage_on_test_cities()
+        self.assertIsNotNone(cov)
+        self.assertIn(f"On the three test cities, the raw 80% band covered {100 * cov:.0f}% of observed values "
+                      "(nominal 80%).", text)
+        for s in ("This page shows the plain 3-seed LSTM ensemble; the pre-registered headline in the report adds "
+                  "shrinkage toward persistence.",
+                  "Hourly values are compared with the EPA PM2.5 AQI bands; the AQI is normally a 24-hour average",
+                  "SDG 3 (Good Health and Well-being) | SDG 13 (Climate Action)", "Not medical advice",
+                  "OpenAQ", "Open-Meteo", "PM2.5 only", "Almaty, Chicago or Houston",
+                  "https://www.airnow.gov/aqi/aqi-basics/",
+                  "https://www.airnow.gov/sites/default/files/2023-03/air-quality-guide-for-particle-pollution_0.pdf",
+                  "https://www.epa.gov/system/files/documents/2024-02/pm-naaqs-air-quality-index-fact-sheet.pdf",
+                  "The 2023 guide gives AQI ranges only; the µg/m³ limits come from the 2024 fact sheet.",
+                  "Forecasts for the first hours are close to simply repeating the last measured value."):
+            self.assertIn(s, text)
 
     def test_sample_mode_uses_cautious_rule_and_raw_band(self):
         """Sample mode uses alerts.onset_warnings (no 'WATCH'/median rule) and never applies calibration."""
@@ -599,7 +763,7 @@ class TestDashboard(unittest.TestCase):
         self.assertIsNone(at.sidebar.number_input(key="lat_None").value)
         self.assertIsNone(at.sidebar.number_input(key="lon_None").value)
         self.assertTrue(any("latitude and longitude" in w.value for w in at.warning))
-        self.assertFalse(any("Next 24 h" in e.value for e in list(at.success) + list(at.error)))
+        self.assertNotIn("Forecast peak band:", self._text(at))
 
     def test_upload_forecasts_after_coordinates_entered(self):
         """Once both coordinates are entered, the uploaded CSV is forecast as usual."""
@@ -609,7 +773,7 @@ class TestDashboard(unittest.TestCase):
         at.run()
         self.assertFalse(at.exception, at.exception)
         self.assertFalse(any("latitude and longitude" in w.value for w in at.warning))
-        self.assertTrue(any("Next 24 h" in e.value for e in list(at.success) + list(at.error)))
+        self.assertIn("Forecast peak band:", self._text(at))
 
     def test_live_mode_with_fake_api(self):
         """Live mode shows the pick list, forecast, notes and data quality."""
@@ -627,7 +791,8 @@ class TestDashboard(unittest.TestCase):
         self.assertIn("training used ERA5", text)
         self.assertIn("3.6 km", text)
         self.assertIn("hours interpolated in the window: **2**", text)
-        self.assertTrue(any(e.value.startswith("Next 24 h") for e in list(at.success) + list(at.error)))
+        self.assertIn("Forecast peak band:", self._text(at))
+        self.assertIn(live.NOTE_MODEL, self._text(at))
 
     def test_live_mode_offline_shows_clear_message(self):
         """Live mode offline shows a clear error, no crash."""

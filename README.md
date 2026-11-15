@@ -83,7 +83,7 @@ py -m pip install -r requirements.txt
 The repository ships the final checkpoints and three demo files, so the dashboard and tests work straight away:
 ```powershell
 streamlit run src/app/dashboard.py     # sidebar "Input": Sample file or Upload CSV (offline)
-py -m unittest discover -s tests -v    # 97 tests, no network (fake API responses, synthetic data); test_live needs a headline model
+py -m unittest discover -s tests -v    # 106 tests, no network (fake API responses, synthetic data)
 ```
 
 ### 3. Set the OpenAQ key (needed for downloading and for live mode)
@@ -174,8 +174,8 @@ py -m src.live --check results/live_checks/<file>.json    # after the 24 h: comp
   - The draw ran before any model result was seen. The log is kept as evidence in
     [docs/draw_log.txt](docs/draw_log.txt).
 - **Pre-registered choices:**
-  - The variant ladder rule is in `src/select_final.py`, with its result in `results/selection.json`.
-  - The headline architecture rule is in [results/headline_decision.txt](results/headline_decision.txt).
+  - The variant ladder rule is in `src/select_final.py`, with its result in `results/selection.json` (v1.0: in tag `v1.0` and `archive_v1_0/`).
+  - The headline architecture rule is in `results/headline_decision.txt` (v1.0: in tag `v1.0` and `archive_v1_0/`; v1.1: [results/headline_decision_v1_1.txt](results/headline_decision_v1_1.txt)).
   - The variant ladder rule reads only the validation cities (`select_final.py` never loads held-out windows).
   - The headline architecture was chosen by the pre-agreed rule on validation-city MAE. The ensemble script
     also computed held-out numbers in the same step, so the order cannot be proven from the files. On held-out

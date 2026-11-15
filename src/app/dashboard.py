@@ -1,25 +1,23 @@
-"""Streamlit demo: input -> preprocessing -> prediction -> raw 80% band -> alert + onset warning.
+"""Streamlit demo: a 24-hour PM2.5 forecast with the EPA band, who is affected, what to do and how confident it is.
 
-Run from the project root:   streamlit run src/app/dashboard.py     (works fully offline with data/sample/)
+Run from the project root:   streamlit run src/app/dashboard.py     (sample mode works fully offline)
 
-Input: a CSV with hourly rows and columns
-  datetime, pm25, temperature_2m, relative_humidity_2m, wind_speed_10m,
-  wind_direction_10m, surface_pressure, precipitation
-For models trained with --future weather, rows AFTER the last PM2.5 value (pm25 empty) are read as the
-weather for the next 24 h. The samples (src/make_samples.py) contain such rows taken from ERA5 reanalysis;
-the optional "Fetch forecast weather" button replaces them with a live Open-Meteo forecast.
+Model (every mode): the 3-seed baseline LSTM ensemble WITHOUT shrinkage, raw 80% band (src/live.py demo_models:
+config.yaml "demo", checked against results/headline_decision_v1_1.txt). The pre-registered headline in the report
+adds shrinkage toward persistence; see docs/V1_1_PROTOCOL.md change log 2026-11-15 for why the demo does not.
 
-"Live: type a city" mode (src/live.py): geocode a typed name, take the latest OpenAQ PM2.5 measurements and
-Open-Meteo weather, and forecast with the 3-seed ensemble of the headline model (results/headline_decision.txt).
-Needs internet and an OpenAQ key (OPENAQ_API_KEY, or paste it in the sidebar). The other modes stay offline.
+Modes:
+- Sample file / Upload CSV: hourly rows with columns datetime, pm25, temperature_2m, relative_humidity_2m,
+  wind_speed_10m, wind_direction_10m, surface_pressure, precipitation (rows after the last PM2.5 value are ignored:
+  the demo model uses past weather only). Uploaded CSVs need latitude and longitude (solar time and season inputs).
+- Live: type a city (src/live.py): latest OpenAQ PM2.5 + Open-Meteo weather; needs internet and OPENAQ_API_KEY.
 
-The same rules apply in every mode:
-- Band: the RAW q10..q90 interval. The conformal calibration fitted on the validation cities made held-out
-  coverage worse for the headline model (83% -> 70%, results/FINAL_RESULTS.md section 5), so it is not applied.
-- Onset warning: the evaluated cautious rule (alerts.onset_warnings): PM2.5 is below the threshold now and the
-  90th-percentile forecast reaches it.
-- Uploaded CSVs: latitude and longitude must be entered; they drive the solar-time and season features.
+Page, top to bottom: 1 headline card (band of the forecast PEAK of the median), 2 chart + hourly band strip + map,
+3-6 collapsible: who is affected, what to do, how confident, about. Unchanged rules: every quantile is clipped at
+0 ug/m3, and the single onset rule is alerts.onset_warnings (the cautious rule on the raw 90th percentile).
+Band limits: src/alerts.py. Health text: src/app/band_text.py (quoted EPA/AirNow text only).
 """
+import html
 import os
 import sys
 from pathlib import Path
@@ -30,28 +28,22 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
+from matplotlib.patches import Patch, Rectangle
 
 from src import live
-from src.alerts import make_alert, onset_warnings
+from src.alerts import BANDS, onset_warnings
+from src.app.band_text import BAND_STYLE, BAND_TEXT, SOURCES, SOURCES_NOTE, band_key, band_of
 from src.clean import WEATHER_COLS, clean_pm25, fill_short_gaps
-from src.evaluate import load_checkpoint, predict
-from src.features import demean_features, drop_features
-from src.forecast_weather import ForecastUnavailable, fetch_forecast
-from src.utils import CHECKPOINTS, ROOT, get_device, load_config
+from src.evaluate import prepare_inputs
+from src.utils import ROOT, load_config
 from src.windows import latest_window
 
 cfg = load_config()
 H = cfg["window"]["output_hours"]
 CITY_COORDS = {c["name"]: (c["lat"], c["lon"]) for c in cfg["cities"]}
+TEST_CITIES = [c.replace("_", " ").title() for c in (cfg.get("held_out") or [])]
 st.set_page_config(page_title="PM2.5 Early Warning", layout="wide")
-st.title("PM2.5 24-hour forecast with health-risk alert")
-st.caption("SDG 3 (Good Health and Well-being) | SDG 13 (Climate Action)")
-
-
-@st.cache_resource
-def get_model(ckpt_path):
-    """Load a checkpoint once per session."""
-    return load_checkpoint(ckpt_path, cfg, get_device())
+st.title("PM2.5 24-hour forecast with health-risk band")
 
 
 @st.cache_data(ttl=600, show_spinner=False)
@@ -78,17 +70,20 @@ def cached_weather(lat, lon):
     return live.fetch_recent_weather(lat, lon)
 
 
-@st.cache_resource(show_spinner="Loading the headline model (3 seeds)...")
-def cached_headline_models():
-    """The three headline-model checkpoints, loaded once."""
-    return live.headline_models()
+@st.cache_resource(show_spinner="Loading the model (3 seeds)...")
+def cached_demo_models():
+    """The three checkpoints of the demo model, loaded once."""
+    return live.demo_models()
 
 
-ONSET_NOTE = ("Onset warning (cautious rule, as evaluated in results/FINAL_RESULTS.md section 6): PM2.5 is still "
-              "below the threshold now and the 90th-percentile forecast reaches it within 24 h.")
+ONSET_NOTE = ("Onset check (cautious rule, as evaluated in the report): PM2.5 is still below the threshold now and "
+              "the raw 90th-percentile forecast reaches it within 24 h.")
 COORDS_NOTE = ("Enter the city's latitude and longitude in the sidebar. The model uses local solar time (from the "
                "longitude) and the season (from the latitude); with missing or wrong coordinates these input features "
                "would be wrong, so no forecast is made until both are entered.")
+AQI_NOTE = "Hourly values are compared with the EPA PM2.5 AQI bands; the AQI is normally a 24-hour average"
+FIRST_HOURS_NOTE = "Forecasts for the first hours are close to simply repeating the last measured value."
+COVERAGE = live.raw_coverage_on_test_cities()
 
 
 def onset_table(last_pm, q50, q90):
@@ -97,7 +92,7 @@ def onset_table(last_pm, q50, q90):
     ws = onset_warnings(last_pm, q90, cfg["alerts"]["onset_thresholds"], median=q50)
     return pd.DataFrame([{"threshold (µg/m³)": w["threshold"], "now (µg/m³)": w["now"],
                           "q50 max": round(float(np.max(q50)), 1), "q90 max": w["q90_max"],
-                          "onset warning": w["status"]} for w in ws])
+                          "onset warning": w["status"]} for w in ws]), ws
 
 
 def live_step(label, fn, *args):
@@ -112,6 +107,163 @@ def live_step(label, fn, *args):
     return None
 
 
+def coverage_note():
+    """Section 5 coverage sentence; the number is read from results/FINAL_RESULTS_v1_1.md, never typed here."""
+    if COVERAGE is None:
+        return "The test-city coverage of the 80% band could not be read from results/FINAL_RESULTS_v1_1.md."
+    return (f"On the three test cities, the raw 80% band covered {100 * COVERAGE:.0f}% of observed values "
+            "(nominal 80%).")
+
+
+# ------------------------------------------------------------------------------------------------- 1. headline card
+def headline_card(fc):
+    """Band of the forecast PEAK of the median, as colour AND text, with peak, current value and onset warning."""
+    q50 = fc["q50"]
+    k = int(np.argmax(q50))
+    peak, t_peak = float(q50[k]), fc["times"][k]
+    band = band_of(peak)
+    style, text = BAND_STYLE[band], BAND_TEXT[band]
+    st.subheader("1. Next 24 hours")
+    st.markdown(
+        f'<div style="background:{style["color"]};color:{style["text"]};padding:14px 18px;border-radius:8px;'
+        f'border:2px solid #333333">'
+        f'<div style="font-size:0.95em">Forecast peak in the next 24 h (median), EPA band:</div>'
+        f'<div style="font-size:1.9em;font-weight:700">{html.escape(band)}</div>'
+        f'<div style="margin:4px 0 8px 0">{html.escape(text["meaning"])}</div>'
+        f'<div><b>Peak:</b> {peak:.1f} µg/m³ at {t_peak:%Y-%m-%d %H:00} UTC (hour +{k + 1}) &nbsp;|&nbsp; '
+        f'<b>Now:</b> {fc["last_pm"]:.1f} µg/m³ ({html.escape(band_of(fc["last_pm"]))})</div></div>',
+        unsafe_allow_html=True)
+    st.markdown(f"Forecast peak band: **{band}** · peak {peak:.1f} µg/m³ at hour +{k + 1} · "
+                f"now {fc['last_pm']:.1f} µg/m³")
+    table, ws = onset_table(fc["last_pm"], q50, fc["q90"])
+    for w in ws:
+        if w["warning"]:
+            st.warning(f"Onset warning at {w['threshold']:g} µg/m³ ({band_of(w['threshold'])}): {w['status']}.")
+    st.caption(ONSET_NOTE)
+    st.table(table)
+    return band
+
+
+# ------------------------------------------------------------------------------------- 2. chart, hourly strip, map
+def forecast_chart(fc, compare):
+    """Median + raw 80% band over the EPA band zones, optional persistence line, one coloured cell per hour."""
+    times, q10, q50, q90, past = fc["times"], fc["q10"], fc["q50"], fc["q90"], fc["past"]
+    top = max(12.0, float(np.nanmax([past.max() if len(past) else 0, q90.max(), fc["last_pm"]])) * 1.15)
+    fig, (ax, sx) = plt.subplots(2, 1, figsize=(10, 4.6), gridspec_kw={"height_ratios": [5, 0.7]})
+    lower, handles = 0.0, []
+    for limit, cat, _ in BANDS:
+        b = band_key(cat)
+        if lower < top:
+            ax.axhspan(lower, min(limit, top), color=BAND_STYLE[b]["color"], alpha=0.22, lw=0)
+        handles.append(Patch(color=BAND_STYLE[b]["color"], alpha=0.6, label=f"{BAND_STYLE[b]['short']} = {b}"))
+        lower = limit
+    if len(past):
+        ax.plot(past.index, past.values, color="#000000", lw=1.5, label="observed (last 72 h)")
+    interp = fc.get("interpolated")
+    if interp is not None and interp.any():
+        ax.scatter(past.index[interp], past[interp], s=14, color="#444444", marker="x", zorder=3,
+                   label="interpolated hour")
+    ax.fill_between(times, q10, q90, color="#0072B2", alpha=0.25, label="raw 80% band (10th-90th percentile)")
+    ax.plot(times, q50, color="#0072B2", lw=2.2, label="forecast (median)")
+    if compare:
+        ax.plot(times, np.full(len(times), fc["last_pm"]), color="#000000", ls="--", lw=1.5,
+                label="persistence (last observed value repeated)")
+    ax.set_ylim(0, top)
+    ax.set_ylabel("PM2.5 (µg/m³)")
+    ax.set_xlabel("time (UTC)")
+    leg1 = ax.legend(loc="upper left", fontsize=7)
+    ax.add_artist(leg1)
+    ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=6.5, title="EPA bands",
+              title_fontsize=7, frameon=False)
+    for h, v in enumerate(q50):
+        b = band_of(v)
+        sx.add_patch(Rectangle((h, 0), 1, 1, facecolor=BAND_STYLE[b]["color"], edgecolor="white"))
+        sx.text(h + 0.5, 0.5, BAND_STYLE[b]["short"], ha="center", va="center", fontsize=6,
+                color=BAND_STYLE[b]["text"])
+    sx.set_xlim(0, len(q50))
+    sx.set_ylim(0, 1)
+    sx.set_yticks([])
+    sx.set_xticks(np.arange(0, len(q50), 3) + 0.5, [f"+{h + 1}" for h in range(0, len(q50), 3)], fontsize=7)
+    sx.set_xlabel("hour ahead: EPA band of the median forecast", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def strip_and_map(fc, mode):
+    """Section 2: chart with the persistence toggle, the hourly band table and the location map."""
+    st.subheader("2. Hour by hour")
+    compare = st.toggle("Compare with persistence", key=f"persist_{mode}",
+                        help="Overlay what simply repeating the last observed value would forecast.")
+    fig = forecast_chart(fc, compare)
+    st.pyplot(fig)
+    plt.close(fig)
+    if fc.get("lat") is not None and fc.get("lon") is not None:
+        st.caption(f"Location: {fc['label']} ({fc['lat']:.3f}, {fc['lon']:.3f})")
+        st.map(pd.DataFrame({"lat": [float(fc["lat"])], "lon": [float(fc["lon"])]}), zoom=8, height=260)
+
+
+# --------------------------------------------------------------------------------------------- 3-6. expanders
+def who_affected(band):
+    with st.expander("3. Who is affected", expanded=True):
+        st.markdown(BAND_TEXT[band]["meaning"])
+        st.markdown(BAND_TEXT[band]["sensitive_groups"])
+
+
+def what_to_do(band):
+    with st.expander("4. What to do", expanded=True):
+        st.markdown(f"For the forecast peak band, **{band}** (EPA Air Quality Guide for Particle Pollution):")
+        lines = []
+        for who, sentences in BAND_TEXT[band]["advice"]:
+            body = " ".join(sentences)
+            lines.append(f"- **{who}:** {body}" if who else f"- {body}")
+        st.markdown("\n".join(lines))
+
+
+def how_confident(fc):
+    with st.expander("5. How confident is this", expanded=False):
+        width = fc["q90"] - fc["q10"]
+        k = int(np.argmax(fc["q50"]))
+        st.markdown(f"- Width of the 80% band: **{width.mean():.1f} µg/m³** on average over the 24 hours, "
+                    f"{width[k]:.1f} µg/m³ at the peak hour. The band runs from the raw 10th to the raw 90th "
+                    "percentile of the forecast.")
+        if width.mean() > max(float(fc["q50"].mean()), 1e-9):
+            st.markdown("- The band is wide compared with the forecast itself: the real values could be well above "
+                        "or below the median line.")
+        st.markdown(f"- {FIRST_HOURS_NOTE}")
+        st.markdown(f"- {coverage_note()}")
+        st.caption(live.NOTE_INTERVAL)
+
+
+def about(fc, extra=None):
+    with st.expander("6. About this forecast", expanded=False):
+        st.markdown(
+            "- Data: PM2.5 from OpenAQ ground sensors; weather from Open-Meteo.\n"
+            f"- Model: {fc['model']}: a 3-seed ensemble (seeds 42, 43, 44) of the baseline LSTM, raw 80% band.\n"
+            f"- {live.NOTE_MODEL}\n"
+            "- Limits: PM2.5 only. In live mode the weather comes from a forecast model (Open-Meteo), while "
+            "training used ERA5 reanalysis. An unseen city is not formally evaluated unless it is "
+            + (", ".join(TEST_CITIES[:-1]) + " or " + TEST_CITIES[-1] if len(TEST_CITIES) > 1
+               else "".join(TEST_CITIES)) + ".\n"
+            f"- {AQI_NOTE}.\n"
+            "- SDG 3 (Good Health and Well-being) | SDG 13 (Climate Action)\n"
+            "- Not medical advice.")
+        st.markdown("Sources: " + " · ".join(f"[{name}]({url})" for name, url in SOURCES))
+        st.caption(SOURCES_NOTE)
+        if extra:
+            extra()
+
+
+def render_forecast(fc, mode, extra=None):
+    """The whole result page for one forecast (every mode)."""
+    band = headline_card(fc)
+    strip_and_map(fc, mode)
+    who_affected(band)
+    what_to_do(band)
+    how_confident(fc)
+    about(fc, extra)
+
+
+# ------------------------------------------------------------------------------------------------------ live mode
 def render_live():
     """Draw the 'Live: type a city' page."""
     st.subheader("Live: type a city")
@@ -157,39 +309,20 @@ def render_live():
     wx = live_step("Downloading recent weather (Open-Meteo)...", cached_weather, lat, lon)
     if wx is None:
         return
-    if live_step("Loading the model...", cached_headline_models) is None:
+    if live_step("Loading the model...", cached_demo_models) is None:
         return
     res = live_step("Cleaning, building the 72 h window and forecasting...", live.forecast_from_data,
                     pm, wx, lat, lon, place, sensors, fetch_info)
     if res is None:
         return
 
-    q10, q50, q90, fut = res["q10"], res["q50"], res["q90"], res["times_utc"]
-    st.subheader(f"24-hour forecast - {res['model']}")
-    fig, ax = plt.subplots(figsize=(10, 3.5))
-    past, interp = res["past_pm"], res["interpolated"]
-    ax.plot(past.index, past.values, color="#000000", label="observed (sensor average)")
-    if interp.any():
-        ax.scatter(past.index[interp], past[interp], s=14, color="#E69F00", zorder=3, label="interpolated hour")
-    ax.fill_between(fut, q10, q90, color="#56B4E9", alpha=0.4, label="raw 10th-90th percentile")
-    ax.plot(fut, q50, color="#0072B2", lw=2, label="forecast (median)")
-    for thr, ls in zip(cfg["alerts"]["onset_thresholds"], ["--", "-."]):
-        ax.axhline(thr, ls=ls, c="#D55E00", lw=1, label=f"{thr:g} µg/m³ threshold")
-    ax.set_ylabel("PM2.5 (µg/m³)"); ax.set_xlabel("time (UTC)"); ax.set_ylim(bottom=0)
-    ax.legend(loc="upper left", fontsize=8)
-    st.pyplot(fig)
-    st.caption(live.NOTE_INTERVAL)
+    fc = {"label": place["label"], "lat": lat, "lon": lon, "times": res["times_utc"], "q10": res["q10"],
+          "q50": res["q50"], "q90": res["q90"], "last_pm": res["last_pm"], "past": res["past_pm"],
+          "interpolated": res["interpolated"], "model": res["model"]}
 
-    alert = make_alert(q50, q90, cfg["alerts"]["high_threshold"])
-    (st.error if alert["expected_category"] not in ("Good", "Moderate") else st.success)(alert["message"])
-    st.write(f"Expected category: **{alert['expected_category']}** | worst plausible hour: "
-             f"**{alert['worst_case_category']}** (from the raw 90th percentile)")
-    st.write(ONSET_NOTE)
-    st.table(onset_table(res["last_pm"], q50, q90))
-
-    qd, rows = res["quality"], res["fetch_info"].get("rows_per_sensor", {})
-    with st.container(border=True):
-        st.markdown("**Data quality**")
+    def data_quality():
+        qd, rows = res["quality"], res["fetch_info"].get("rows_per_sensor", {})
+        st.markdown("**Data quality (live)**")
         st.markdown("\n".join(
             f"- sensor {s['sensor_id']} ({s['location']}): **{s['distance_km']:.1f} km** away, last report "
             f"{s['last_utc']:%Y-%m-%d %H:%M} UTC, {rows.get(s['sensor_id'], 'no')} hourly values fetched"
@@ -205,25 +338,27 @@ def render_live():
                     f"(gaps of at most {cfg['cleaning']['max_gap_hours']} h); hours removed by the range/flat-line "
                     f"rules: {qd['hours_removed_by_cleaning']}")
         st.caption(live.NOTE_WEATHER)
-    with st.expander("Forecast table (UTC)"):
-        st.dataframe(pd.DataFrame({"time (UTC)": fut, "q10": q10, "q50": q50, "q90": q90}).round(1),
+        st.markdown("**Forecast table (UTC)**")
+        st.dataframe(pd.DataFrame({"time (UTC)": res["times_utc"],
+                                   **{k: np.round(res[k].astype(float), 1) for k in ("q10", "q50", "q90")}}),
                      hide_index=True)
-    st.caption("General guidance only, not medical advice. AQI bands: see src/alerts.py.")
+
+    render_forecast(fc, "live", data_quality)
 
 
+# ------------------------------------------------------------------------------------------- sample / upload mode
 source = st.sidebar.radio("Input", ["Sample file", "Upload CSV", "Live: type a city"])
+st.sidebar.caption("Model: 3-seed baseline LSTM ensemble without shrinkage, raw 80% band "
+                   "(config.yaml demo; results/headline_decision_v1_1.txt).")
 if source == "Live: type a city":
-    st.sidebar.caption("Model: 3-seed ensemble of the headline model (results/headline_decision.txt); "
-                       "the checkpoint selector applies to the other modes.")
     render_live()
     st.stop()
 
-ckpts = sorted(CHECKPOINTS.glob("*.pt"))
-if not ckpts:
-    st.error("No trained model found in checkpoints/. Run `python -m src.train` first.")
+try:
+    hm = cached_demo_models()
+except live.LiveError as e:
+    st.error(str(e))
     st.stop()
-ckpt = st.sidebar.selectbox("Model checkpoint", ckpts, format_func=lambda p: p.name)
-model, variant = get_model(ckpt)
 
 samples = sorted((ROOT / "data" / "sample").glob("*.csv"))
 city = None
@@ -254,80 +389,37 @@ if lat is None or lon is None:
 
 raw["datetime"] = pd.to_datetime(raw.iloc[:, 0] if "datetime" not in raw else raw["datetime"])
 raw = raw.set_index("datetime").sort_index()
-st.subheader("1. Input data (last 7 days)")
-st.dataframe(raw.tail(168))
-
 df = raw[["pm25"] + WEATHER_COLS].copy()
 df["pm25"] = clean_pm25(df["pm25"], cfg["cleaning"])
 df = fill_short_gaps(df, cfg["cleaning"]["max_gap_hours"])
-st.subheader("2. After preprocessing")
-st.write(f"Removed impossible/flat-line PM2.5 values, interpolated gaps of at most "
-         f"{cfg['cleaning']['max_gap_hours']} h, added time and wind-direction features, then scaled.")
+df = df.loc[:df["pm25"].last_valid_index()]          # the demo model uses past weather only
 
-weather_note = None
-if not model.n_future:
-    df = df.loc[:df["pm25"].last_valid_index()]
-else:
-    t_last = df["pm25"].last_valid_index()
-    weather_note = "weather for next 24 h (reanalysis in this demo)"
-    key = f"fc_{city}_{t_last}_{lat}_{lon}"
-    if st.sidebar.button("Fetch forecast weather (Open-Meteo)"):
-        try:
-            st.session_state[key] = fetch_forecast(lat, lon, t_last + pd.Timedelta(hours=1), H)
-        except ForecastUnavailable as e:
-            st.session_state[key] = None
-            st.warning(f"Live forecast not available: {e}. Falling back to the weather rows in the file "
-                       f"(reanalysis). Note: a live forecast only exists for recent data, not for the 2024 samples.")
-    fc = st.session_state.get(key)
-    if fc is not None:
-        df = pd.concat([df.loc[:t_last], fc.assign(pm25=np.nan)[["pm25"] + WEATHER_COLS]])
-        weather_note = "weather for next 24 h (live Open-Meteo forecast)"
+
+def sample_window(model):
+    """The same window code as training (latest_window + the checkpoint's own scaler, floor and demean)."""
+    w = latest_window(df, model.scaler, cfg["window"]["input_hours"], H, lat=lat, lon=lon, need_future=False,
+                      floor=model.scale_floor)
+    return {**w, "X": prepare_inputs(model, w["X"])}
+
 
 try:
-    win = latest_window(df, model.scaler, cfg["window"]["input_hours"], H, lat=lat, lon=lon,
-                        need_future=bool(model.n_future), floor=model.scale_floor)
+    q, _, win = live.ensemble_forecast(hm["models"], sample_window)
 except ValueError as e:
     st.error(str(e))
     st.stop()
 idx = win["index"]
-if model.n_future:
-    if win["future_mode"] == "forecast":
-        st.info(f"This model also uses the NEXT 24 h of weather: {weather_note}.")
-    else:
-        st.warning("This model also uses the NEXT 24 h of weather, but the file has none after its last PM2.5 "
-                   "value. HINDCAST demo: the input ends 24 h before the end of the file and the file's own "
-                   "weather (ERA5 reanalysis) is used as a PERFECT weather forecast.")
+fc = {"label": city or "uploaded file", "lat": lat, "lon": lon,
+      "times": pd.date_range(idx[-1] + pd.Timedelta(hours=1), periods=len(q), freq="h"),
+      "q10": q[:, 0], "q50": q[:, 1], "q90": q[:, -1], "last_pm": float(win["last_pm"][0]),
+      "past": df["pm25"].loc[:idx[-1]].tail(72),
+      "model": f"{hm['variant']} (ensemble of seeds {','.join(map(str, hm['seeds']))})"}
 
-X = drop_features(win["X"], model.drop) if model.drop else win["X"]
-X = demean_features(X, model.demean) if model.demean else X
-pred = predict(model, X, get_device(), X_future=win["X_future"],
-               last_pm=win["last_pm"], pm_scale=win["pm_scale"])
-band_label = "raw 10th-90th percentile"
-pred = live.clip_quantiles(pred)
-lo, med, hi = pred[0, :, 0], pred[0, :, 1], pred[0, :, -1]
-future = pd.date_range(idx[-1] + pd.Timedelta(hours=1), periods=len(med), freq="h")
 
-st.subheader("3. 24-hour forecast")
-fig, ax = plt.subplots(figsize=(10, 3.5))
-hist = df["pm25"].loc[:idx[-1]].tail(72)
-ax.plot(hist.index, hist.values, color="#000000", label="observed")
-if win["future_mode"] == "hindcast":
-    actual = df["pm25"].loc[future[0]:future[-1]]
-    ax.plot(actual.index, actual.values, color="#999999", ls=":", label="observed (hidden from model)")
-ax.fill_between(future, lo, hi, color="#56B4E9", alpha=0.4, label=band_label)
-ax.plot(future, med, color="#0072B2", lw=2, label="forecast (median)")
-for thr, ls in zip(cfg["alerts"]["onset_thresholds"], ["--", "-."]):
-    ax.axhline(thr, ls=ls, c="#D55E00", lw=1, label=f"{thr:g} µg/m³ threshold")
-ax.set_ylabel("PM2.5 (µg/m³)"); ax.set_ylim(bottom=0); ax.legend(loc="upper left", fontsize=8)
-st.pyplot(fig)
-st.caption(live.NOTE_INTERVAL)
+def input_data():
+    st.markdown("**Input data (last 7 days) and preprocessing**")
+    st.caption(f"Removed impossible/flat-line PM2.5 values, interpolated gaps of at most "
+               f"{cfg['cleaning']['max_gap_hours']} h, added time and wind-direction features, then scaled.")
+    st.dataframe(raw.tail(168))
 
-alert = make_alert(med, hi, cfg["alerts"]["high_threshold"])
-st.subheader("4. Alert")
-(st.error if alert["expected_category"] not in ("Good", "Moderate") else st.success)(alert["message"])
-st.write(f"Expected category: **{alert['expected_category']}** | worst plausible hour: "
-         f"**{alert['worst_case_category']}** (from the raw 90th percentile)")
 
-st.write(ONSET_NOTE)
-st.table(onset_table(float(win["last_pm"][0]), med, hi))
-st.caption("General guidance only, not medical advice. AQI bands: see src/alerts.py.")
+render_forecast(fc, source.split()[0].lower(), input_data)

@@ -64,7 +64,8 @@ download_pm25 + download_weather -> clean -> windows -> train -> checkpoints/*.p
 - `src/alerts.py`: AQI category, advice and the onset-warning rule.
 - `src/forecast_weather.py`: next-24-h weather from the Open-Meteo forecast API (future-weather models in the dashboard).
 - `src/live.py`: any city by name: geocoding, recent OpenAQ sensors, last 96 h, recent weather, the same cleaning and window code, 3-seed headline ensemble; `--save` / `--check` to score a forecast afterwards.
-- `src/app/dashboard.py`: Streamlit app with sample-file, CSV-upload and live modes. Every mode shows the raw 80% band and the cautious onset rule; uploaded CSVs need latitude and longitude.
+- `src/app/dashboard.py`: Streamlit app with sample-file, CSV-upload and live modes, all using the demo model (config.yaml `demo`: the 3-seed baseline LSTM without shrinkage, checked against `results/headline_decision_v1_1.txt`). Page: 1 headline card (EPA band of the forecast peak, as colour and text), 2 chart over the EPA band zones with an hourly band strip, persistence toggle and map, 3-6 collapsible sections (who is affected, what to do, how confident, about). Raw 80% band, clip at 0, the cautious onset rule; uploaded CSVs need latitude and longitude.
+- `src/app/band_text.py`: the quoted EPA/AirNow meaning and advice text per band (`BAND_TEXT`), band colours and source links.
 
 ## Tests
 - `tests/test_live.py`: live mode, clipping, save/check and the dashboard (headless), using saved fake API responses in `tests/fixtures/`.
