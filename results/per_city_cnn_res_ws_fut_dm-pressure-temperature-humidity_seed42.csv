@@ -1,5 +1,0 @@
-variant,members,future_weather,group,city,n_windows,mae_model,bias_model,mae_persistence,skill_vs_persistence
-cnn_res_ws_fut_dm-pressure-temperature-humidity,single seed (42),PERFECT future weather (ERA5 reanalysis used as forecast),valcity,bangkok,5187,4.110365867614746,-0.7757360339164734,4.015146732330322,-0.023714982697322418
-cnn_res_ws_fut_dm-pressure-temperature-humidity,single seed (42),PERFECT future weather (ERA5 reanalysis used as forecast),valcity,santiago,6900,4.6827311515808105,-0.9433427453041077,3.9084620475769043,-0.19810070932732304
-cnn_res_ws_fut_dm-pressure-temperature-humidity,single seed (42),PERFECT future weather (ERA5 reanalysis used as forecast),heldout,canberra,6894,2.1678388118743896,0.2568466067314148,1.9946972131729126,-0.0868009427987646
-cnn_res_ws_fut_dm-pressure-temperature-humidity,single seed (42),PERFECT future weather (ERA5 reanalysis used as forecast),heldout,fairbanks,4192,7.172145843505859,-0.3000198006629944,7.722864151000977,0.07131011199047665
