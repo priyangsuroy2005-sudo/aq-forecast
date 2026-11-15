@@ -1,0 +1,6 @@
+variant,group,member,mae,coverage_80,future_weather
+lstm_res_ws_dm-pressure-temperature-humidity,valcity,seed 42,4.211999416351318,0.788642313612106,no future weather
+lstm_res_ws_dm-pressure-temperature-humidity,valcity,seed 43,4.082219123840332,0.7909024870898603,no future weather
+lstm_res_ws_dm-pressure-temperature-humidity,valcity,seed 44,4.226775169372559,0.8199341187301313,no future weather
+lstm_res_ws_dm-pressure-temperature-humidity,valcity,mean of single seeds,4.173664569854736,,no future weather
+lstm_res_ws_dm-pressure-temperature-humidity,valcity,ENSEMBLE,4.06778621673584,0.8165501517570736,no future weather

@@ -1,5 +1,8 @@
 variant,members,future_weather,group,city,n_windows,mae_model,bias_model,mae_persistence,skill_vs_persistence
-lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,bangkok,5187,3.991787910461426,-0.25977179408073425,4.015146732330322,0.00581767577279535
-lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,santiago,6900,4.310871124267578,-0.3492089807987213,3.9084620475769043,-0.10295841990845278
-lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,canberra,6894,2.2818994522094727,0.43085169792175293,1.9946972131729126,-0.14398287476409255
-lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,fairbanks,4192,7.3253560066223145,-0.22604350745677948,7.722864151000977,0.05147159610817964
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,bangkok,5187,3.927628517150879,-0.9494321346282959,4.015146732330322,0.021797015405374598
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,canberra,6894,2.175995349884033,-0.07473931461572647,1.9946972131729126,-0.09089005364515179
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,fairbanks,4192,6.658664226531982,-0.958038330078125,7.722864151000977,0.13779860731216687
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,santiago,6900,4.489242076873779,-2.097795248031616,3.9084625244140625,-0.14859540006636873
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,almaty,6040,13.456424713134766,-3.7253353595733643,16.382999420166016,0.17863485384910027
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,chicago,7278,3.1237661838531494,-0.6747300624847412,3.4922597408294678,0.10551722504145555
+lstm_res_ws_dm-pressure-temperature-humidity,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,houston,6305,3.7516117095947266,-0.12786495685577393,4.309023380279541,0.12935916598546127

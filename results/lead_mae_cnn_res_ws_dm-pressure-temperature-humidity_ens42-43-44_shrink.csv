@@ -1,0 +1,13 @@
+variant,members,future_weather,group,forecaster,mae_h1_12,mae_h13_24,mae_all
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,same_test,model (q50),9.323159217834473,11.247605323791504,10.285382270812988
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,same_test,persistence,10.943931579589844,13.216296195983887,12.080114364624023
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,same_test,same_hour_yesterday,11.421996116638184,11.454458236694336,11.438226699829102
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,same_test,ridge,8.723458290100098,10.635260581970215,9.679359436035156
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,model (q50),3.0168888568878174,4.971144676208496,3.9940168857574463
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,persistence,2.99711275100708,5.1089277267456055,4.053020477294922
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,same_hour_yesterday,5.652418613433838,5.690788745880127,5.671603202819824
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,ridge,4.448366165161133,5.920285224914551,5.184325695037842
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,model (q50),6.180008411407471,7.679476261138916,6.929742813110352
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,persistence,6.7730488777160645,8.671926498413086,7.722487449645996
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,same_hour_yesterday,8.229918479919434,8.19872760772705,8.214323043823242
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,ridge,6.648081302642822,8.11457347869873,7.3813276290893555

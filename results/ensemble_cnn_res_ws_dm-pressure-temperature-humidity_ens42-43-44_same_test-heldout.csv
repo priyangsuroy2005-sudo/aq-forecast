@@ -1,0 +1,11 @@
+variant,group,member,mae,coverage_80,future_weather
+cnn_res_ws_dm-pressure-temperature-humidity,same_test,seed 42,9.944668769836426,0.7303103607161664,no future weather
+cnn_res_ws_dm-pressure-temperature-humidity,same_test,seed 43,9.632869720458984,0.7733881319115324,no future weather
+cnn_res_ws_dm-pressure-temperature-humidity,same_test,seed 44,9.72556209564209,0.7884227718536072,no future weather
+cnn_res_ws_dm-pressure-temperature-humidity,same_test,mean of single seeds,9.7677001953125,,no future weather
+cnn_res_ws_dm-pressure-temperature-humidity,same_test,ENSEMBLE,9.556822776794434,0.7730631253291206,no future weather
+cnn_res_ws_dm-pressure-temperature-humidity,heldout,seed 42,7.0251383781433105,0.6968119893322462,no future weather
+cnn_res_ws_dm-pressure-temperature-humidity,heldout,seed 43,6.926185131072998,0.7285519543392958,no future weather
+cnn_res_ws_dm-pressure-temperature-humidity,heldout,seed 44,7.062610626220703,0.734709694406224,no future weather
+cnn_res_ws_dm-pressure-temperature-humidity,heldout,mean of single seeds,7.004644711812337,,no future weather
+cnn_res_ws_dm-pressure-temperature-humidity,heldout,ENSEMBLE,6.935629367828369,0.7264201022609523,no future weather

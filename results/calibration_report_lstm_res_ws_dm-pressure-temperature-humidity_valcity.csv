@@ -1,0 +1,2 @@
+group,role,coverage_before,coverage_after,width_before_ug,width_after_ug
+valcity,IN-SAMPLE (fitting set),0.8165501517570736,0.8003351601720393,13.075662612915039,12.884040832519531

@@ -1,0 +1,6 @@
+variant,group,member,mae,coverage_80,future_weather
+blend_cnn_res_ws_dm-pressure-temperature-humidity__lstm_res_ws_dm-pressure-temperature-humidity,valcity,seed 42,4.090177059173584,0.8165537478962586,no future weather
+blend_cnn_res_ws_dm-pressure-temperature-humidity__lstm_res_ws_dm-pressure-temperature-humidity,valcity,seed 43,4.048570156097412,0.8260439592053971,no future weather
+blend_cnn_res_ws_dm-pressure-temperature-humidity__lstm_res_ws_dm-pressure-temperature-humidity,valcity,seed 44,4.179429531097412,0.8407827356550008,no future weather
+blend_cnn_res_ws_dm-pressure-temperature-humidity__lstm_res_ws_dm-pressure-temperature-humidity,valcity,mean of single seeds,4.106058915456136,,no future weather
+blend_cnn_res_ws_dm-pressure-temperature-humidity__lstm_res_ws_dm-pressure-temperature-humidity,valcity,ENSEMBLE,4.062477111816406,0.833865561932709,no future weather

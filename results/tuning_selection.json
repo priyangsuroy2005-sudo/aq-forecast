@@ -1,0 +1,400 @@
+{
+  "rule": "per architecture: a single change is adopted if its validation MAE <= (1 - margin) x base; combined = base + adopted (best value per setting); >= 2 adopted -> one confirmation run, combined kept only if it beats the best single run",
+  "margin": 0.02,
+  "seed": 42,
+  "metric": "validation-city MAE of q50, 24 lead hours, pooled (ug/m3)",
+  "val_cities": [
+    "bangkok",
+    "canberra",
+    "fairbanks",
+    "santiago"
+  ],
+  "n_windows": 23173,
+  "date": "2026-11-15",
+  "architectures": {
+    "cnn": {
+      "status": "final",
+      "base_mae": 4.235639572143555,
+      "adopted": [
+        "do0.3"
+      ],
+      "best_single": "do0.3",
+      "reasons": [
+        "fl1.5: -0.4% vs base -> not adopted (needs >= 2%)",
+        "fl5: +0.4% vs base -> not adopted (needs >= 2%)",
+        "lr3e-4: +0.7% vs base -> not adopted (needs >= 2%)",
+        "do0.3: +2.5% vs base -> ADOPTED (needs >= 2%)",
+        "wd1e-4: +0.3% vs base -> not adopted (needs >= 2%)",
+        "h32: +1.6% vs base -> not adopted (needs >= 2%)",
+        "one setting adopted -> do0.3 (the combined configuration is that run)"
+      ],
+      "table": [
+        {
+          "name": "cnn_base",
+          "id": "base",
+          "factor": "base",
+          "args": [
+            "--model",
+            "cnn",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity"
+          ],
+          "checkpoint": "cnn_res_ws_dm-pressure-temperature-humidity_s42.pt",
+          "mae": 4.235639572143555,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.0,
+          "adopted": false
+        },
+        {
+          "name": "cnn_fl1.5",
+          "id": "fl1.5",
+          "factor": "scale_floor",
+          "args": [
+            "--model",
+            "cnn",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--scale-floor",
+            "1.5"
+          ],
+          "checkpoint": "cnn_res_ws_dm-pressure-temperature-humidity_fl1.5_s42.pt",
+          "mae": 4.254629135131836,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": -0.004483281134959993,
+          "adopted": false
+        },
+        {
+          "name": "cnn_fl5",
+          "id": "fl5",
+          "factor": "scale_floor",
+          "args": [
+            "--model",
+            "cnn",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--scale-floor",
+            "5.0"
+          ],
+          "checkpoint": "cnn_res_ws_dm-pressure-temperature-humidity_fl5_s42.pt",
+          "mae": 4.217722415924072,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.004230094632536208,
+          "adopted": false
+        },
+        {
+          "name": "cnn_lr3e-4",
+          "id": "lr3e-4",
+          "factor": "lr",
+          "args": [
+            "--model",
+            "cnn",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--lr",
+            "0.0003"
+          ],
+          "checkpoint": "cnn_res_ws_dm-pressure-temperature-humidity_lr0.0003_s42.pt",
+          "mae": 4.2049360275268555,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.007248856776819856,
+          "adopted": false
+        },
+        {
+          "name": "cnn_do0.3",
+          "id": "do0.3",
+          "factor": "dropout",
+          "args": [
+            "--model",
+            "cnn",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--dropout",
+            "0.3"
+          ],
+          "checkpoint": "cnn_res_ws_dm-pressure-temperature-humidity_do0.3_s42.pt",
+          "mae": 4.129253387451172,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.025116911597495406,
+          "adopted": true
+        },
+        {
+          "name": "cnn_wd1e-4",
+          "id": "wd1e-4",
+          "factor": "weight_decay",
+          "args": [
+            "--model",
+            "cnn",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--weight-decay",
+            "0.0001"
+          ],
+          "checkpoint": "cnn_res_ws_dm-pressure-temperature-humidity_wd0.0001_s42.pt",
+          "mae": 4.221393585205078,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.0033633614701703562,
+          "adopted": false
+        },
+        {
+          "name": "cnn_h32",
+          "id": "h32",
+          "factor": "hidden",
+          "args": [
+            "--model",
+            "cnn",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--hidden",
+            "32"
+          ],
+          "checkpoint": "cnn_res_ws_dm-pressure-temperature-humidity_h32_s42.pt",
+          "mae": 4.16611909866333,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.016413217483715714,
+          "adopted": false
+        }
+      ],
+      "chosen": {
+        "name": "cnn_do0.3",
+        "args": [
+          "--model",
+          "cnn",
+          "--residual",
+          "--window-scale",
+          "--demean",
+          "pressure,temperature,humidity",
+          "--dropout",
+          "0.3"
+        ]
+      }
+    },
+    "lstm": {
+      "status": "final",
+      "base_mae": 4.211999416351318,
+      "adopted": [
+        "fl1.5",
+        "wd1e-4",
+        "h32"
+      ],
+      "best_single": "fl1.5",
+      "reasons": [
+        "fl1.5: +3.5% vs base -> ADOPTED (needs >= 2%)",
+        "fl5: -1.3% vs base -> not adopted (needs >= 2%)",
+        "lr3e-4: +0.2% vs base -> not adopted (needs >= 2%)",
+        "do0.3: +1.4% vs base -> not adopted (needs >= 2%)",
+        "wd1e-4: +2.4% vs base -> ADOPTED (needs >= 2%)",
+        "h32: +3.3% vs base -> ADOPTED (needs >= 2%)",
+        "3 settings adopted (fl1.5, wd1e-4, h32) -> one confirmation run of the combined configuration is needed",
+        "confirmation: combined 4.0731 >= best single fl1.5 4.0637 -> fl1.5"
+      ],
+      "table": [
+        {
+          "name": "lstm_base",
+          "id": "base",
+          "factor": "base",
+          "args": [
+            "--model",
+            "lstm",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity"
+          ],
+          "checkpoint": "lstm_res_ws_dm-pressure-temperature-humidity_s42.pt",
+          "mae": 4.211999416351318,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.0,
+          "adopted": false
+        },
+        {
+          "name": "lstm_fl1.5",
+          "id": "fl1.5",
+          "factor": "scale_floor",
+          "args": [
+            "--model",
+            "lstm",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--scale-floor",
+            "1.5"
+          ],
+          "checkpoint": "lstm_res_ws_dm-pressure-temperature-humidity_fl1.5_s42.pt",
+          "mae": 4.063721179962158,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.035203764704603735,
+          "adopted": true
+        },
+        {
+          "name": "lstm_fl5",
+          "id": "fl5",
+          "factor": "scale_floor",
+          "args": [
+            "--model",
+            "lstm",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--scale-floor",
+            "5.0"
+          ],
+          "checkpoint": "lstm_res_ws_dm-pressure-temperature-humidity_fl5_s42.pt",
+          "mae": 4.267970085144043,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": -0.013288384745601345,
+          "adopted": false
+        },
+        {
+          "name": "lstm_lr3e-4",
+          "id": "lr3e-4",
+          "factor": "lr",
+          "args": [
+            "--model",
+            "lstm",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--lr",
+            "0.0003"
+          ],
+          "checkpoint": "lstm_res_ws_dm-pressure-temperature-humidity_lr0.0003_s42.pt",
+          "mae": 4.203234672546387,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.0020808986275986374,
+          "adopted": false
+        },
+        {
+          "name": "lstm_do0.3",
+          "id": "do0.3",
+          "factor": "dropout",
+          "args": [
+            "--model",
+            "lstm",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--dropout",
+            "0.3"
+          ],
+          "checkpoint": "lstm_res_ws_dm-pressure-temperature-humidity_do0.3_s42.pt",
+          "mae": 4.152697563171387,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.014079264339334263,
+          "adopted": false
+        },
+        {
+          "name": "lstm_wd1e-4",
+          "id": "wd1e-4",
+          "factor": "weight_decay",
+          "args": [
+            "--model",
+            "lstm",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--weight-decay",
+            "0.0001"
+          ],
+          "checkpoint": "lstm_res_ws_dm-pressure-temperature-humidity_wd0.0001_s42.pt",
+          "mae": 4.109792709350586,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.02426560331512817,
+          "adopted": true
+        },
+        {
+          "name": "lstm_h32",
+          "id": "h32",
+          "factor": "hidden",
+          "args": [
+            "--model",
+            "lstm",
+            "--residual",
+            "--window-scale",
+            "--demean",
+            "pressure,temperature,humidity",
+            "--hidden",
+            "32"
+          ],
+          "checkpoint": "lstm_res_ws_dm-pressure-temperature-humidity_h32_s42.pt",
+          "mae": 4.074211120605469,
+          "mae_persistence": 4.053020477294922,
+          "gain_vs_base": 0.032713275127946195,
+          "adopted": true
+        }
+      ],
+      "combined": {
+        "name": "lstm_combined",
+        "args": [
+          "--model",
+          "lstm",
+          "--residual",
+          "--window-scale",
+          "--demean",
+          "pressure,temperature,humidity",
+          "--scale-floor",
+          "1.5",
+          "--weight-decay",
+          "0.0001",
+          "--hidden",
+          "32"
+        ],
+        "checkpoint": "lstm_res_ws_dm-pressure-temperature-humidity_h32_wd0.0001_fl1.5_s42.pt",
+        "command": "py -m src.train --model lstm --residual --window-scale --demean pressure,temperature,humidity --scale-floor 1.5 --weight-decay 0.0001 --hidden 32 --seed 42",
+        "mae": 4.073132514953613,
+        "gain_vs_base": 0.032969354378021176
+      },
+      "chosen": {
+        "name": "lstm_fl1.5",
+        "args": [
+          "--model",
+          "lstm",
+          "--residual",
+          "--window-scale",
+          "--demean",
+          "pressure,temperature,humidity",
+          "--scale-floor",
+          "1.5"
+        ]
+      }
+    }
+  },
+  "files_opened": [
+    "C:\\dev\\aq-forecast\\config.yaml",
+    "C:\\dev\\aq-forecast\\scripts\\tuning_runs.json",
+    "C:\\dev\\aq-forecast\\data\\processed\\valcity.npz",
+    "C:\\dev\\aq-forecast\\checkpoints\\cnn_res_ws_dm-pressure-temperature-humidity_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\cnn_res_ws_dm-pressure-temperature-humidity_fl1.5_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\cnn_res_ws_dm-pressure-temperature-humidity_fl5_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\cnn_res_ws_dm-pressure-temperature-humidity_lr0.0003_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\cnn_res_ws_dm-pressure-temperature-humidity_do0.3_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\cnn_res_ws_dm-pressure-temperature-humidity_wd0.0001_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\cnn_res_ws_dm-pressure-temperature-humidity_h32_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\lstm_res_ws_dm-pressure-temperature-humidity_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\lstm_res_ws_dm-pressure-temperature-humidity_fl1.5_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\lstm_res_ws_dm-pressure-temperature-humidity_fl5_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\lstm_res_ws_dm-pressure-temperature-humidity_lr0.0003_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\lstm_res_ws_dm-pressure-temperature-humidity_do0.3_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\lstm_res_ws_dm-pressure-temperature-humidity_wd0.0001_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\lstm_res_ws_dm-pressure-temperature-humidity_h32_s42.pt",
+    "C:\\dev\\aq-forecast\\checkpoints\\lstm_res_ws_dm-pressure-temperature-humidity_h32_wd0.0001_fl1.5_s42.pt"
+  ]
+}

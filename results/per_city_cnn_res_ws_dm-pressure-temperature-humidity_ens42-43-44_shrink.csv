@@ -1,0 +1,8 @@
+variant,members,future_weather,group,city,n_windows,mae_model,bias_model,mae_persistence,skill_vs_persistence
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,bangkok,5187,3.8989925384521484,-0.3842104971408844,4.015146732330322,0.028929003501388828
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,canberra,6894,2.08046555519104,0.18285171687602997,1.9946972131729126,-0.04299817608994294
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,fairbanks,4192,7.119421482086182,-0.6976274847984314,7.722864151000977,0.0781371596231667
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,valcity,santiago,6900,4.078539848327637,-0.6496965289115906,3.9084625244140625,-0.043515147670264875
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,almaty,6040,14.475700378417969,-1.9568949937820435,16.382999420166016,0.11641940482524415
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,chicago,7278,3.2407915592193604,-0.040851518511772156,3.4922597408294678,0.07200729621284685
+cnn_res_ws_dm-pressure-temperature-humidity+shrink,"ensemble of 3 seeds (42,43,44)",no future weather,heldout,houston,6305,3.9591784477233887,0.1707932949066162,4.309023380279541,0.08118891490754843
