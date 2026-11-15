@@ -21,6 +21,9 @@ Usage:  py -m src.event_metrics --model cnn --variant res_ws_fut [--seeds ...] [
         [--shrink off|on|both]   v1.1: also/only score the variant with shrinkage toward persistence
                                  (src/shrink.py; files get the suffix _shrink, printed as "<variant>+shrink").
                                  The calibrated rule 2c is left out for +shrink (its offsets were fitted without it).
+        [--groups valcity]       v1.1: score only these groups (default all three, as in v1); file names then get
+                                 the suffix _<group>[-<group>], so validation tables can be written before test ones.
+        --model blend --variant blend_<A>__<B>   v1.1: the 50/50 blend of src/blend.py
 """
 import argparse
 
@@ -83,26 +86,29 @@ def per_city_rows(P, groups=("valcity", "heldout")):
 def main(argv=None):
     """Write the onset, lead-block and per-city tables for one variant."""
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, choices=["cnn", "lstm"])
+    ap.add_argument("--model", required=True, choices=["cnn", "lstm", "blend"])
     ap.add_argument("--variant", default="")
     ap.add_argument("--seeds", type=int, nargs="*", default=None, help="default: all seeds found")
     ap.add_argument("--future-eval-noise", type=float, default=0.0)
     ap.add_argument("--shrink", default="off", choices=["off", "on", "both"],
                     help="score without (off, v1), with (on) or with and without (both) shrinkage toward persistence")
+    ap.add_argument("--groups", nargs="+", default=GROUPS, help="groups to score (default: all three)")
     args = ap.parse_args(argv)
     cfg = load_config()
     print_groups(cfg)
     thresholds = cfg["alerts"]["onset_thresholds"]
+    from src.ensemble import check_groups
+    groups = check_groups(args.groups)
 
     name = variant_name(args.model, args.variant)
-    P0 = get_predictions(name, args.seeds, noise=args.future_eval_noise)
+    P0 = get_predictions(name, args.seeds, noise=args.future_eval_noise, groups=groups)
     for shrunk in shrink_modes(args.shrink):
         if shrunk:
             print("\n" + "=" * 100)
-        report(with_shrink(P0) if shrunk else P0, name, thresholds, shrunk)
+        report(with_shrink(P0) if shrunk else P0, name, thresholds, shrunk, groups)
 
 
-def report(P, name, thresholds, shrunk=False):
+def report(P, name, thresholds, shrunk=False, groups=GROUPS):
     """Compute, save and print the onset / lead-block / per-city tables for one prediction set."""
     head = f"variant {P['name']} | {P['members']} | {P['weather']}"
     cal = None if shrunk else load_calibration(name, P["noise"])
@@ -114,15 +120,18 @@ def report(P, name, thresholds, shrunk=False):
         cal = None
     elif cal is None:
         head += "\n(no results/calibration file for this variant: run src.calibrate to add the calibrated rule)"
-    ev, lead, city = onset_rows(P, thresholds, calibration=cal), lead_block_rows(P), per_city_rows(P)
+    groups = list(groups)
+    ev, lead = onset_rows(P, thresholds, groups=groups, calibration=cal), lead_block_rows(P, groups)
+    city = per_city_rows(P, [g for g in ("valcity", "heldout") if g in groups])
     for df in (ev, lead, city):
         df.insert(0, "variant", P["name"])   # == name for the plain variant (v1 files unchanged)
         df.insert(1, "members", P["members"])
         df.insert(2, "future_weather", P["weather"])
     RESULTS.mkdir(exist_ok=True)
-    ev.to_csv(RESULTS / f"event_metrics_{P['key']}.csv", index=False)
-    lead.to_csv(RESULTS / f"lead_mae_{P['key']}.csv", index=False)
-    city.to_csv(RESULTS / f"per_city_{P['key']}.csv", index=False)
+    suffix = "" if groups == GROUPS else "_" + "-".join(groups)
+    ev.to_csv(RESULTS / f"event_metrics_{P['key']}{suffix}.csv", index=False)
+    lead.to_csv(RESULTS / f"lead_mae_{P['key']}{suffix}.csv", index=False)
+    city.to_csv(RESULTS / f"per_city_{P['key']}{suffix}.csv", index=False)
 
     pd.set_option("display.width", 200)
     drop = ["variant", "members", "future_weather"]
@@ -134,7 +143,8 @@ def report(P, name, thresholds, shrunk=False):
     print(lead.drop(columns=drop).round(2).to_string(index=False))
     print("\n== Per-city (validation + held-out cities), ug/m3; bias = mean(pred - truth) ==")
     print(city.drop(columns=drop).round(2).to_string(index=False))
-    print(f"\n-> results/event_metrics_{P['key']}.csv, lead_mae_{P['key']}.csv, per_city_{P['key']}.csv")
+    print(f"\n-> results/event_metrics_{P['key']}{suffix}.csv, lead_mae_{P['key']}{suffix}.csv, "
+          f"per_city_{P['key']}{suffix}.csv")
 
 
 if __name__ == "__main__":

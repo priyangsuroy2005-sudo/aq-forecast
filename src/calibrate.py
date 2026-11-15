@@ -22,6 +22,9 @@ Honesty: valcity is the fitting set, so its coverage AFTER is ~80% by constructi
 same_test is a different kind of data (seen cities). Only `heldout` is a fair test of calibration.
 
 Usage:  py -m src.calibrate --model cnn --variant res_ws_fut [--seeds 42 43 44] [--future-eval-noise 0.25]
+        v1.1: --model blend --variant blend_<A>__<B>   (the 50/50 blend of src/blend.py)
+              --groups valcity   predict + report only these groups (default all three, as in v1); the fit always
+                                 uses valcity, so this fits the calibration without touching the test cities.
 Saves   results/calibration_<name>[_fnoise<x>].json  and  results/calibration_report_<name>[...].csv
 Import  from src.calibrate import apply_calibration, load_calibration   (dashboard / alerts)
 """
@@ -76,15 +79,19 @@ def main(argv=None):
     """Fit the interval calibration on valcity for one variant and report coverage per group."""
     from src.posthoc import GROUPS, coverage_width, get_predictions, load_group, variant_name
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, choices=["cnn", "lstm"])
+    ap.add_argument("--model", required=True, choices=["cnn", "lstm", "blend"])
     ap.add_argument("--variant", default="", help="checkpoint suffix without the seed, e.g. res_ws_fut")
     ap.add_argument("--seeds", type=int, nargs="*", default=None, help="default: all seeds found (ensemble)")
     ap.add_argument("--future-eval-noise", type=float, default=0.0)
+    ap.add_argument("--groups", nargs="+", default=GROUPS, help="groups to report (default: all three)")
     args = ap.parse_args(argv)
     level = load_config()["alerts"].get("calibration_level", 0.8)
+    from src.ensemble import check_groups
+    groups = check_groups(args.groups)
 
     name = variant_name(args.model, args.variant)
-    P = get_predictions(name, args.seeds, noise=args.future_eval_noise)
+    P = get_predictions(name, args.seeds, noise=args.future_eval_noise,
+                        groups=[g for g in GROUPS if g in groups or g == "valcity"])
     vc = load_group("valcity")
     cal = fit_offsets(P["groups"]["valcity"]["q"], vc["y_ug"], level)
     cal.update(variant=name, members=P["members"], seeds=P["seeds"], future_weather=P["weather"],
@@ -96,7 +103,7 @@ def main(argv=None):
         json.dump(cal, f, indent=2)
 
     rows = []
-    for grp in GROUPS:
+    for grp in groups:
         y, q = load_group(grp)["y_ug"], P["groups"][grp]["q"]
         qc = apply_calibration(q, cal)
         cb, wb = coverage_width(y, q[..., 0], q[..., 2])
@@ -106,7 +113,8 @@ def main(argv=None):
         rows.append({"group": grp, "role": role, "coverage_before": cb, "coverage_after": ca,
                      "width_before_ug": wb, "width_after_ug": wa})
     df = pd.DataFrame(rows)
-    df.to_csv(str(path).replace("calibration_", "calibration_report_").replace(".json", ".csv"), index=False)
+    report = str(path).replace("calibration_", "calibration_report_").replace(".json", "")
+    df.to_csv(report + ("" if groups == GROUPS else "_" + "-".join(groups)) + ".csv", index=False)
 
     print(f"variant {name} | {P['members']} | {P['weather']}")
     print(f"fitted on valcity {cal['val_cities']}, n={cal['n_windows']}, level {level} "

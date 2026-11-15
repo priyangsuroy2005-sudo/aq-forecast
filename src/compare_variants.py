@@ -12,6 +12,8 @@ in-sample; heldout is the fair test).
 
 Usage:  py -m src.compare_variants --variants cnn lstm_res cnn_res_ws_fut cnn_res_ws_fut@42
         (a name uses all seeds found = ensemble; name@42,43 picks seeds)
+        v1.1: a 50/50 blend (src/blend.py) is passed like any ensemble: blend_<A>__<B>[@42,43,44][+shrink]
+        --groups valcity scores only the validation cities (the calibration is always fitted on valcity)
 v1.1 shrinkage toward persistence (src/shrink.py, weights fitted on the validation cities):
         --shrink off (default, v1 behaviour) | on | both   -> rows named "<variant>+shrink"
         or add "+shrink" to one spec, e.g. lstm_res_ws_dm-pressure-temperature-humidity+shrink

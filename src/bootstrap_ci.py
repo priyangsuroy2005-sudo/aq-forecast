@@ -25,6 +25,8 @@ Usage:  py -m src.bootstrap_ci                       (v1: the two v1 headline en
         py -m src.bootstrap_ci --variants <name> <name> [--labels "..." "..."] [--seeds 42 43 44]
         py -m src.bootstrap_ci --shrink both          v1.1: also score "<variant>+shrink" (src/shrink.py weights)
         --out bootstrap_ci_v1_1                       output base name in results/ (default bootstrap_ci)
+        --groups valcity                              v1.1: only these scopes (default heldout + valcity, as in v1)
+        a v1.1 blend is passed like any ensemble:     --variants blend_<A>__<B>
 Writes  results/bootstrap_ci.csv and results/bootstrap_ci.md
 """
 import argparse
@@ -32,7 +34,7 @@ import argparse
 import numpy as np
 import pandas as pd
 
-from src.posthoc import PRED_DIR, RESULTS, ckpt_path, load_group
+from src.posthoc import PRED_DIR, RESULTS, ckpt_mtimes, load_group
 from src.shrink import apply_shrink, load_shrink, shrink_modes, shrink_path
 
 N_BOOT = 2000
@@ -43,10 +45,16 @@ VARIANTS = [("LSTM b ensemble (headline)", "lstm_res_ws_dm-pressure-temperature-
             ("CNN b ensemble", "cnn_res_ws_dm-pressure-temperature-humidity")]
 
 
-def scopes():
-    """(group, city or None): heldout overall, every held-out city, valcity overall (cities read from the files)."""
-    held = sorted(set(load_group("heldout")["city"].tolist()))
-    return [("heldout", None)] + [("heldout", c) for c in held] + [("valcity", None)]
+def scopes(groups=("heldout", "valcity")):
+    """(group, city or None): heldout overall, every held-out city, valcity overall (cities read from the files).
+    v1.1 --groups: only the scopes of these groups (the held-out file is not opened without 'heldout')."""
+    out = []
+    if "heldout" in groups:
+        held = sorted(set(load_group("heldout")["city"].tolist()))
+        out += [("heldout", None)] + [("heldout", c) for c in held]
+    if "valcity" in groups:
+        out.append(("valcity", None))
+    return out
 
 
 def day_block_bootstrap(err_model, err_ref, city, day, n_boot=N_BOOT, seed=SEED, level=LEVEL):
@@ -91,7 +99,7 @@ def load_cached_ensemble(name, group, seeds=SEEDS):
                          "first (this script only reads saved predictions).")
     c = np.load(path)
     g = load_group(group)
-    mtimes = np.array([ckpt_path(name, s).stat().st_mtime for s in seeds])
+    mtimes = ckpt_mtimes(name, seeds)     # both components for a v1.1 blend (blend_<A>__<B>)
     if not np.array_equal(c["ckpt_mtimes"], mtimes) or float(c["data_mtime"]) != g["mtime"]:
         raise SystemExit(f"{path.name} is stale (checkpoints or windows changed since it was written). "
                          "Re-run src.ensemble.")
@@ -100,7 +108,7 @@ def load_cached_ensemble(name, group, seeds=SEEDS):
     return c["q"]
 
 
-def run(n_boot=N_BOOT, seed=SEED, variants=VARIANTS, seeds=SEEDS, shrink="off"):
+def run(n_boot=N_BOOT, seed=SEED, variants=VARIANTS, seeds=SEEDS, shrink="off", groups=("heldout", "valcity")):
     """All rows of the table: each (label, variant) [and its +shrink version] x heldout overall / per held-out
     city / valcity overall."""
     rows = []
@@ -116,7 +124,7 @@ def run(n_boot=N_BOOT, seed=SEED, variants=VARIANTS, seeds=SEEDS, shrink="off"):
                     raise SystemExit(f"{shrink_path(name).name} was fitted on seeds {sh.get('seeds')}, not {seeds}.")
             jobs.append((label + (" +shrink" if shrunk else ""), name, name + ("+shrink" if shrunk else ""), sh))
     for label, name, shown, sh in jobs:
-        for group, only_city in scopes():
+        for group, only_city in scopes(groups):
             g = load_group(group)
             q = load_cached_ensemble(name, group, seeds)
             q50 = (apply_shrink(q, g["last_pm"], sh) if sh is not None else q)[..., 1]
@@ -169,6 +177,8 @@ def main(argv=None):
     ap.add_argument("--shrink", default="off", choices=["off", "on", "both"],
                     help="also/only score each variant with shrinkage toward persistence (src/shrink.py)")
     ap.add_argument("--out", default="bootstrap_ci", help="output base name in results/ (default bootstrap_ci)")
+    ap.add_argument("--groups", nargs="+", default=["heldout", "valcity"], choices=["heldout", "valcity"],
+                    help="scopes to bootstrap (default both, as in v1; 'valcity' alone never opens the test cities)")
     args = ap.parse_args(argv)
     from src.utils import load_config, print_groups
     print_groups(load_config())
@@ -179,7 +189,7 @@ def main(argv=None):
         variants = list(zip(labels, args.variants))
     else:
         variants = VARIANTS
-    df = run(args.n_boot, args.seed, variants, args.seeds, args.shrink)
+    df = run(args.n_boot, args.seed, variants, args.seeds, args.shrink, args.groups)
     RESULTS.mkdir(exist_ok=True)
     df.to_csv(RESULTS / f"{args.out}.csv", index=False)
     write_markdown(df, RESULTS / f"{args.out}.md")

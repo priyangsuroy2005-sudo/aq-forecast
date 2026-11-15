@@ -42,3 +42,5 @@ If the v1.1 pipeline is not finished by Sunday 8 pm, the report uses the frozen 
 
 ## Change log
 - 2026-11-14: "mean pinball loss over the validation cities" means pooled over all windows of those cities (as in v1), not an average of per-city means. Decided before any v1.1 training.
+- 2026-11-15 (before any v1.1 test-city result): added a fixed 50/50 blend of the chosen CNN ensemble and the chosen LSTM ensemble (average each quantile, then sort; no fitted weights) as a third headline candidate. Reason: the two architectures make different errors and blending needs no extra training. Rule: the blend becomes the headline model only if its validation-city ensemble MAE beats the better single-architecture ensemble by at least 2%; otherwise the better single architecture stays. Both are reported either way. Shrinkage, calibration and test scoring apply to it as to the other variants.
+- 2026-11-15: per architecture, the tuned configuration is used for the final model only if its 3-seed validation-city ensemble MAE beats the retrained baseline ensemble by at least 2%; otherwise the baseline configuration is used for that architecture.

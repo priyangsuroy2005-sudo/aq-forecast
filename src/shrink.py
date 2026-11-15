@@ -20,6 +20,7 @@ Use:  from src.shrink import load_shrink, with_shrink   -> scored variant name g
       (src.compare_variants, src.event_metrics and src.bootstrap_ci accept --shrink off|on|both).
 
 Usage:  py -m src.shrink --model lstm --variant res_ws_dm-pressure-temperature-humidity [--seeds 42 43 44]
+        py -m src.shrink --model blend --variant blend_<A>__<B>      (v1.1 blend, src/blend.py)
 """
 import argparse
 import datetime as dt
@@ -96,7 +97,8 @@ def main(argv=None):
     """Fit the per-hour shrinkage weights on the validation cities and save them."""
     from src.posthoc import get_predictions, load_group, mae, variant_name
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, choices=["cnn", "lstm"])
+    ap.add_argument("--model", required=True, choices=["cnn", "lstm", "blend"],
+                    help="blend: --variant blend_<A>__<B> (the 50/50 blend of src/blend.py)")
     ap.add_argument("--variant", default="", help="checkpoint suffix without the seed")
     ap.add_argument("--seeds", type=int, nargs="*", default=None, help="default: all seeds found (ensemble)")
     ap.add_argument("--future-eval-noise", type=float, default=0.0)

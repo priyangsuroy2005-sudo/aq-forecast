@@ -83,7 +83,7 @@ py -m pip install -r requirements.txt
 The repository ships the final checkpoints and three demo files, so the dashboard and tests work straight away:
 ```powershell
 streamlit run src/app/dashboard.py     # sidebar "Input": Sample file or Upload CSV (offline)
-py -m unittest discover -s tests -v    # 81 tests, no network (fake API responses, synthetic data)
+py -m unittest discover -s tests -v    # 97 tests, no network (fake API responses, synthetic data); test_live needs a headline model
 ```
 
 ### 3. Set the OpenAQ key (needed for downloading and for live mode)

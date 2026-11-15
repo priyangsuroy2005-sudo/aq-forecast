@@ -47,6 +47,8 @@ download_pm25 + download_weather -> clean -> windows -> train -> checkpoints/*.p
 - `src/compare_variants.py`: summary table of all variants and baselines.
 - `src/bootstrap_ci.py`: day-block bootstrap interval of MAE(model) − MAE(persistence), from the cached ensemble predictions.
 - `src/shrink.py` (v1.1): shrinkage toward persistence, one weight per lead hour fitted on the validation cities; `--shrink off|on|both` in compare_variants, event_metrics and bootstrap_ci.
+- `src/blend.py` (v1.1): fixed 50/50 blend of two seed ensembles (average each quantile, then sort; no fitted weights), variant name `blend_<A>__<B>`, accepted by every post-hoc tool. It refuses to mix the held-out group with validation output.
+- `--groups` (v1.1) in ensemble, calibrate, event_metrics and bootstrap_ci (compare_variants already had it): score only some groups, so validation numbers can be produced and committed before any test-city number. The default is all groups, as in v1.
 
 ## v1.1 tuning (docs/V1_1_PROTOCOL.md)
 - `src/train.py` flags `--lr`, `--dropout`, `--hidden`, `--weight-decay`, `--scale-floor`, `--augment`: defaults reproduce v1 exactly; non-default values appear in the checkpoint name and are stored in the checkpoint.
@@ -67,3 +69,5 @@ download_pm25 + download_weather -> clean -> windows -> train -> checkpoints/*.p
 ## Tests
 - `tests/test_live.py`: live mode, clipping, save/check and the dashboard (headless), using saved fake API responses in `tests/fixtures/`.
 - `tests/test_bootstrap_ci.py`: the day-block bootstrap on synthetic data.
+- `tests/test_v1_1.py`: the v1.1 training settings, scale floor, draw, shrinkage and tuning selection.
+- `tests/test_blend.py`: the 50/50 blend and the `--groups` split (proves validation runs never open the held-out group).

@@ -9,6 +9,8 @@ Naming used everywhere:
   variant name = checkpoint name without the seed, e.g. "cnn_res_ws_fut"   (file: cnn_res_ws_fut_s42.pt)
   variant spec = name, optionally with seeds: "cnn_res_ws_fut@42,43,44". Without "@", all seeds found are used.
   groups       = same_test (training cities, later time), valcity (validation cities), heldout (test cities)
+  blend name   = "blend_<A>__<B>" (v1.1, src/blend.py): fixed 50/50 average of the ensembles of variants A and B,
+                 accepted everywhere a variant name is (get_predictions builds it from A's and B's predictions).
 """
 import json
 
@@ -47,8 +49,51 @@ def parse_spec(spec):
     return spec, None
 
 
+BLEND_PREFIX, BLEND_SEP = "blend_", "__"
+BLEND_WEIGHTS = (0.5, 0.5)   # fixed by the protocol amendment of 2026-11-15: no fitted weights
+
+
+def blend_name(a, b):
+    """Variant name of the 50/50 blend of variants a and b (single underscores only inside a and b)."""
+    if BLEND_SEP in a or BLEND_SEP in b or is_blend(a) or is_blend(b):
+        raise ValueError(f"cannot blend {a!r} and {b!r} (nested blends / '__' in a name are not supported)")
+    return f"{BLEND_PREFIX}{a}{BLEND_SEP}{b}"
+
+
+def is_blend(name):
+    """True for a blend variant name (blend_<A>__<B>)."""
+    return name.startswith(BLEND_PREFIX) and BLEND_SEP in name
+
+
+def blend_parts(name):
+    """'blend_<A>__<B>' -> (A, B)."""
+    a, b = name[len(BLEND_PREFIX):].split(BLEND_SEP, 1)
+    return a, b
+
+
+def blend_quantiles(qa, qb, weights=BLEND_WEIGHTS):
+    """(..., 3) quantile forecasts of two models -> weighted average of each quantile, re-sorted (float32).
+    With 0.5/0.5 every quantile lies between the two inputs; identical inputs return the input."""
+    qa, qb = np.asarray(qa, dtype="float32"), np.asarray(qb, dtype="float32")
+    if qa.shape != qb.shape:
+        raise ValueError(f"blend inputs differ in shape: {qa.shape} vs {qb.shape}")
+    return np.sort(weights[0] * qa + weights[1] * qb, axis=-1).astype("float32")
+
+
+def ckpt_mtimes(name, seeds):
+    """Modification times of the checkpoints behind a variant (both components for a blend): the cache key."""
+    if is_blend(name):
+        a, b = blend_parts(name)
+        return np.concatenate([ckpt_mtimes(a, seeds), ckpt_mtimes(b, seeds)])
+    return np.array([ckpt_path(name, s).stat().st_mtime for s in seeds])
+
+
 def find_seeds(name):
-    """Seeds with a checkpoint <name>_s<seed>.pt. The digit test stops 'cnn' from matching 'cnn_res_s42'."""
+    """Seeds with a checkpoint <name>_s<seed>.pt. The digit test stops 'cnn' from matching 'cnn_res_s42'.
+    For a blend: the seeds both components have."""
+    if is_blend(name):
+        a, b = blend_parts(name)
+        return sorted(set(find_seeds(a)) & set(find_seeds(b)))
     out = []
     for p in CHECKPOINTS.glob(f"{name}_s*.pt"):
         rest = p.stem[len(name) + 2:]
@@ -115,7 +160,9 @@ def _predict_one(path, g, noise):
 
 
 def checkpoint_uses_future(name, seed):
-    """Number of future-weather features a checkpoint was trained with (0 = none)."""
+    """Number of future-weather features a checkpoint was trained with (0 = none). Blend: the larger of the two."""
+    if is_blend(name):
+        return max(checkpoint_uses_future(p, seed) for p in blend_parts(name))
     import torch
     ck = torch.load(ckpt_path(name, seed), map_location="cpu", weights_only=False)
     return int(ck.get("n_future", 0))
@@ -127,17 +174,21 @@ def get_predictions(name, seeds=None, noise=0.0, groups=GROUPS, verbose=True):
     seeds = sorted(seeds) if seeds else find_seeds(name)
     if not seeds:
         raise SystemExit(f"No checkpoints found for variant '{name}' (expected {CHECKPOINTS}/{name}_s<seed>.pt)")
-    missing = [s for s in seeds if not ckpt_path(name, s).exists()]
+    parts = blend_parts(name) if is_blend(name) else (name,)
+    missing = [(p, s) for p in parts for s in seeds if not ckpt_path(p, s).exists()]
     if missing:
-        raise SystemExit(f"Missing checkpoints for {name}: seeds {missing}")
+        raise SystemExit(f"Missing checkpoints for {name}: {missing}")
     n_future = checkpoint_uses_future(name, seeds[0])
     noise = noise if n_future else 0.0
     key = f"{name}_{'ens' if len(seeds) > 1 else 'seed'}{'-'.join(map(str, seeds))}" + \
           (f"_fnoise{noise:g}" if noise else "")
-    mtimes = np.array([ckpt_path(name, s).stat().st_mtime for s in seeds])
+    mtimes = ckpt_mtimes(name, seeds)
     PRED_DIR.mkdir(parents=True, exist_ok=True)
     out = {"name": name, "seeds": seeds, "key": key, "noise": noise, "n_future": n_future,
            "members": members_label(seeds), "weather": weather_label(n_future, noise), "groups": {}}
+    if is_blend(name):
+        out["members"] = f"50/50 blend of two {members_label(seeds)}"
+        out["blend_of"] = list(parts)
     for grp in groups:
         g = load_group(grp)
         cache = PRED_DIR / f"{key}_{grp}.npz"
@@ -148,8 +199,16 @@ def get_predictions(name, seeds=None, noise=0.0, groups=GROUPS, verbose=True):
                 continue
             if verbose:
                 print(f"  cache {cache.name} is stale (checkpoint or windows changed) -> recomputing")
-        q_seeds = np.stack([_predict_one(ckpt_path(name, s), g, noise)[0] for s in seeds])
-        q = np.sort(q_seeds.mean(axis=0), axis=-1).astype("float32")
+        if is_blend(name):
+            # 50/50 blend: the ensemble forecast is the blend of the two ENSEMBLE forecasts; each "member" is the
+            # blend of the two members with the same seed (used only for the per-seed spread).
+            A, B = (get_predictions(p, seeds, noise=noise, groups=[grp], verbose=verbose)["groups"][grp]
+                    for p in parts)
+            q = blend_quantiles(A["q"], B["q"])
+            q_seeds = blend_quantiles(A["q_seeds"], B["q_seeds"])
+        else:
+            q_seeds = np.stack([_predict_one(ckpt_path(name, s), g, noise)[0] for s in seeds])
+            q = np.sort(q_seeds.mean(axis=0), axis=-1).astype("float32")
         np.savez_compressed(cache, q=q, q_seeds=q_seeds.astype("float32"), seeds=np.array(seeds),
                             ckpt_mtimes=mtimes, data_mtime=g["mtime"], noise=noise,
                             city=g["city"], end_time=g["end_time"])
